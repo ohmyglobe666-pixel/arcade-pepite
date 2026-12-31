@@ -1,0 +1,33 @@
+// Notes de mise à jour. À CHAQUE changement du jeu : ajouter une entrée EN HAUT de la liste (numéro + 1).
+(() => {
+  const NOTES = [
+    [1, 'Mise à jour du 1er janvier', [
+      'Sauvegarde en ligne : ta partie te suit d’un téléphone à l’autre avec ton pseudo et ton code.',
+      'Classement commun à tous les joueurs.',
+      'Survie Zombie : une fusion remplace ses deux pouvoirs et libère une place.',
+      'Survie Zombie : les armes du départ ne prennent plus de place dans les 8.',
+      'Cette page des nouveautés.'
+    ]]
+  ];
+  const latest = NOTES[0][0];
+  const seen = () => { try { return +localStorage.getItem('nouveautes-vues') || 0; } catch { return 0; } };
+  const header = document.querySelector('#home header');
+  const button = document.createElement('button');
+  button.type = 'button'; button.className = 'nouveautes' + (seen() < latest ? ' neuf' : ''); button.textContent = 'Nouveautés';
+  button.onclick = () => {
+    const box = document.createElement('div'), panel = document.createElement('div');
+    box.className = 'classement'; panel.className = 'panneau'; box.append(panel);
+    const add = (parent, tag, text) => { const n = document.createElement(tag); if (text) n.textContent = text; parent.append(n); return n; };
+    const close = add(panel, 'button', 'Fermer'); close.className = 'fermer'; close.onclick = () => box.remove();
+    add(panel, 'h2', 'Nouveautés');
+    for (const [, title, lines] of NOTES) {
+      add(panel, 'h3', title);
+      const list = add(panel, 'ul'); for (const line of lines) add(list, 'li', line);
+    }
+    document.body.append(box);
+    button.classList.remove('neuf');
+    try { localStorage.setItem('nouveautes-vues', latest); } catch {}
+  };
+  header.querySelector('h1').after(button);
+  addEventListener('hashchange', () => { if (location.hash.length > 1) document.querySelectorAll('.classement:not(.accueil)').forEach(n => n.remove()); });
+})();
