@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Yams</title>
+<style>
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+[hidden] { display: none !important; }
+html, body { margin: 0; height: 100%; overflow: hidden; }
+body { font: 700 15px/1.25 ui-rounded, "SF Pro Rounded", Nunito, system-ui, sans-serif; color: #fff; background: #0f3d30; -webkit-user-select: none; user-select: none; }
+button { font: inherit; color: inherit; border: 0; cursor: pointer; touch-action: manipulation; }
+#game { display: flex; flex-direction: column; height: 100dvh; max-width: 560px; margin: 0 auto; padding: 8px 10px max(8px, env(safe-area-inset-bottom)); gap: 8px; }
+#sheet { flex: 1; min-height: 0; overflow: auto; background: #fffdf4; color: #1c2540; border-radius: 14px; }
+table { width: 100%; height: 100%; border-collapse: collapse; table-layout: fixed; }
+th, td { border-bottom: 1px solid #1c254018; text-align: center; padding: 1px 2px; font-size: 13.5px; }
+th:first-child { width: 38%; text-align: left; padding-left: 10px; }
+thead th { position: sticky; top: 0; background: #fffdf4; z-index: 1; padding-block: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.on { background: #fde68a !important; }
+td button { display: block; width: 100%; min-height: 22px; background: #2563eb14; color: #2563eb; border-radius: 6px; }
+.total { font-weight: 900; background: #1c25400d; }
+#dice { display: flex; justify-content: center; gap: 8px; }
+#dice button { flex: 1; max-width: 62px; aspect-ratio: 1; padding: 0; background: none; border-radius: 14px; }
+#dice svg { display: block; width: 100%; height: 100%; }
+#dice button[aria-pressed="true"] { outline: 4px solid #fbbf24; transform: translateY(-4px); }
+.rolling svg { animation: spin .35s linear; }
+@keyframes spin { 50% { transform: rotate(180deg) scale(.75); } }
+.big { width: 100%; padding: 13px; border-radius: 99px; background: #f97316; font-size: 17px; box-shadow: 0 3px 0 #9a3412; }
+.big:disabled { opacity: .45; cursor: default; }
+#hint { margin: 0; text-align: center; font-size: 13px; opacity: .85; }
+#veil { position: fixed; inset: 0; display: grid; place-content: center; gap: 12px; padding: 24px; text-align: center; background: #0f3d30f2; z-index: 5; }
+#veil h1 { margin: 0; font-size: 40px; }
+#veil p { margin: 0; white-space: pre-line; }
+#choices { display: grid; gap: 10px; width: min(280px, 80vw); margin: 0 auto; }
+@media (max-height: 520px) and (orientation: landscape) {
+  #game { display: grid; max-width: 900px; grid-template: 1fr auto auto / 1fr 1fr; column-gap: 14px; }
+  #sheet { grid-row: 1 / 4; }
+  #dice { grid-column: 2; align-self: end; }
+  th, td { font-size: 12px; padding-block: 0; }
+  td button { min-height: 17px; }
+}
+</style>
+</head>
+<body>
+<div id="game">
+  <div id="sheet"><table><thead></thead><tbody></tbody></table></div>
+  <div id="dice"></div>
+  <p id="hint" role="status"></p>
+  <button type="button" class="big" id="roll">Lancer les dés</button>
+</div>
+<div id="veil"><h1 id="vt">Yams</h1><p id="vp">5 dés, 3 lancers par tour.
+À plusieurs, on se passe le téléphone.</p><div id="choices"></div></div>
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const sum = d => d.reduce((a, b) => a + b, 0);
+  const counts = d => [1, 2, 3, 4, 5, 6].map(n => d.filter(v => v === n).length);
+  const run = (d, n) => counts(d).map(c => c ? '1' : '0').join('').includes('1'.repeat(n));
+  const upper = n => d => n * counts(d)[n - 1];
+  const LINES = [
+    ['Les 1', upper(1)], ['Les 2', upper(2)], ['Les 3', upper(3)], ['Les 4', upper(4)], ['Les 5', upper(5)], ['Les 6', upper(6)],
+    ['Brelan', d => Math.max(...counts(d)) >= 3 ? sum(d) : 0],
+    ['Carré', d => Math.max(...counts(d)) >= 4 ? sum(d) : 0],
+    ['Full (25)', d => { const c = counts(d); return c.includes(3) && c.includes(2) || c.includes(5) ? 25 : 0; }],
+    ['Petite suite (30)', d => run(d, 4) ? 30 : 0],
+    ['Grande suite (40)', d => run(d, 5) ? 40 : 0],
+    ['Yams (50)', d => counts(d).includes(5) ? 50 : 0],
+    ['Chance', sum]
+  ];
+  const top = s => sum(s.slice(0, 6).map(v => v ?? 0));
+  const bonus = s => top(s) >= 63 ? 35 : 0;
+  const total = s => sum(s.map(v => v ?? 0)) + bonus(s);
+  const PIPS = { 1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] };
+  const face = v => `<svg viewBox="0 0 60 60"><rect x="1" y="1" width="58" height="58" rx="13" fill="#fffdf4"/>${(PIPS[v] || []).map(i => `<circle cx="${15 + i % 3 * 15}" cy="${15 + Math.floor(i / 3) * 15}" r="5.5" fill="${v === 1 ? '#dc2626' : '#1c2540'}"/>`).join('')}</svg>`;
+
+  const KEY = 'yams-partie';
+  let state = null, audio;
+  const beep = (freq, length = .07, when = 0) => {
+    try {
+      audio ||= new AudioContext(); audio.resume();
+      const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime + when;
+      o.type = 'triangle'; o.frequency.value = freq; g.gain.setValueAtTime(.12, t); g.gain.exponentialRampToValueAtTime(.001, t + length);
+      o.connect(g).connect(audio.destination); o.start(t); o.stop(t + length);
+    } catch {}
+  };
+  const save = () => { try { state ? localStorage.setItem(KEY, JSON.stringify(state)) : localStorage.removeItem(KEY); } catch {} };
+  const name = i => state.scores.length > 1 ? `J${i + 1}` : 'Moi';
+
+  function render() {
+    const { scores, turn, dice, held, rolls } = state;
+    document.querySelector('thead').innerHTML = `<tr><th>Cases</th>${scores.map((_, i) => `<th class="${i === turn ? 'on' : ''}">${name(i)}</th>`).join('')}</tr>`;
+    const row = (label, cells, cls = '') => `<tr class="${cls}"><th>${label}</th>${cells}</tr>`;
+    const line = (l) => row(LINES[l][0], scores.map((s, i) => `<td>${s[l] ?? (i === turn && rolls ? `<button type="button" data-line="${l}" aria-label="${LINES[l][0]} : ${LINES[l][1](dice)} points">${LINES[l][1](dice)}</button>` : '')}</td>`).join(''));
+    document.querySelector('tbody').innerHTML = [0, 1, 2, 3, 4, 5].map(line).join('')
+      + row('Bonus (63 → 35)', scores.map(s => `<td>${bonus(s) || `${top(s)}/63`}</td>`).join(''), 'total')
+      + [6, 7, 8, 9, 10, 11, 12].map(line).join('')
+      + row('Total', scores.map(s => `<td>${total(s)}</td>`).join(''), 'total');
+    $('dice').replaceChildren(...dice.map((v, i) => {
+      const b = document.createElement('button');
+      b.type = 'button'; b.innerHTML = face(rolls ? v : 0); b.setAttribute('aria-pressed', held[i]);
+      b.setAttribute('aria-label', rolls ? `Dé ${v}${held[i] ? ', gardé' : ''}` : 'Dé pas encore lancé');
+      b.onclick = () => { if (!state.rolls || state.rolls > 2) return; held[i] = !held[i]; beep(520); save(); render(); };
+      return b;
+    }));
+    $('roll').disabled = rolls > 2;
+    $('roll').textContent = rolls > 2 ? 'Choisis une case' : `Lancer les dés (${3 - rolls})`;
+    const who = scores.length > 1 ? `Joueur ${turn + 1} : ` : '';
+    $('hint').textContent = who + (!rolls ? 'à toi de lancer !' : rolls > 2 ? 'touche un chiffre bleu dans la grille.' : 'touche les dés à garder, ou note un chiffre bleu.');
+  }
+
+  $('roll').onclick = () => {
+    if (!state || state.rolls > 2) return;
+    state.dice = state.dice.map((v, i) => state.held[i] ? v : 1 + Math.floor(Math.random() * 6));
+    state.rolls++;
+    [0, .05, .11].forEach((t, i) => beep(180 + i * 60, .05, t));
+    navigator.vibrate?.(20);
+    save(); render();
+    [...$('dice').children].forEach((b, i) => state.held[i] || b.classList.add('rolling'));
+  };
+
+  document.querySelector('tbody').onclick = e => {
+    const button = e.target.closest('[data-line]');
+    if (!button) return;
+    const l = +button.dataset.line, points = LINES[l][1](state.dice);
+    state.scores[state.turn][l] = points;
+    if (l === 11 && points) [523, 659, 784, 1047].forEach((f, i) => beep(f, .2, i * .1)); else beep(points ? 660 : 160, .12);
+    state.turn = (state.turn + 1) % state.scores.length;
+    state.rolls = 0; state.held = [false, false, false, false, false];
+    if (state.scores.every(s => s.every(v => v !== null))) return end();
+    save(); render();
+  };
+
+  function end() {
+    const totals = state.scores.map(total), best = Math.max(...totals);
+    render();
+    try { if (best > (+localStorage.getItem('yams-record') || 0)) localStorage.setItem('yams-record', best); } catch {}
+    const winners = totals.flatMap((t, i) => t === best ? [i + 1] : []);
+    const title = totals.length === 1 ? `${best} points` : winners.length > 1 ? 'Égalité !' : `Joueur ${winners[0]} gagne !`;
+    const text = totals.length === 1 ? 'Partie finie.' : totals.map((t, i) => `Joueur ${i + 1} : ${t}`).join('\n');
+    state = null; save();
+    menu(title, text);
+  }
+
+  function menu(title, text) {
+    if (title) { $('vt').textContent = title; $('vp').textContent = text; }
+    const choice = (label, go) => {
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'big'; b.textContent = label;
+      b.onclick = () => { $('veil').hidden = true; go(); beep(660); render(); };
+      return b;
+    };
+    const fresh = n => () => { state = { scores: Array.from({ length: n }, () => Array(13).fill(null)), turn: 0, dice: [1, 2, 3, 4, 5], held: [false, false, false, false, false], rolls: 0 }; save(); };
+    $('choices').replaceChildren(...(state ? [choice('Reprendre la partie', () => {})] : []),
+      ...[1, 2, 3, 4].map(n => choice(n === 1 ? 'Seul' : `${n} joueurs`, fresh(n))));
+    $('veil').hidden = false;
+  }
+
+  try {
+    const s = JSON.parse(localStorage.getItem(KEY));
+    if (s?.scores?.length >= 1 && s.scores.every(x => x.length === 13) && s.dice.length === 5) state = s;
+  } catch {}
+  menu();
+})();
+</script>
+</body>
+</html>

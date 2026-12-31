@@ -1,0 +1,11 @@
+/* Même style que le reste de l'arcade. */
+@import url('https://fonts.googleapis.com/css2?family=Lilita+One&display=swap');
+:root { --bg: #2a0b52; --panel: #3a1470; --btn: #52239a; --accent: #ffcc00; --muted: #d2b8ff; }
+body, button, select, input { font-family: 'Lilita One', 'Arial Rounded MT Bold', system-ui, sans-serif; letter-spacing: .02em; }
+button, select { border: 2px solid #12061f; border-radius: 8px; box-shadow: 0 3px 0 #12061f; }
+button:active { transform: translateY(2px); box-shadow: 0 1px 0 #12061f; }
+button.active { background: #ff3d7f; border-color: #fff; }
+button.primary { background: #38e05a; color: #12061f; }
+nav button, .grid button { margin-bottom: 3px; }
+#palette button { box-shadow: 0 3px 0 #12061f; }
+dialog { border: 4px solid #12061f; border-radius: 14px; }

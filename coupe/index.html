@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Coupe-Sauce</title>
+<meta name="claude:search" content="Jeu mobile de puzzle : coupe les cordes au bon moment pour faire tomber le nugget dans le pot de sauce, en ramassant des frites et en évitant les piques.">
+<meta name="theme-color" content="#12061f">
+<style>
+* { box-sizing: border-box; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #12061f; color: #fff; font-size: 15px; line-height: 1.4; }
+canvas { display: block; width: 100%; height: 100dvh; touch-action: none; }
+[hidden] { display: none !important; }
+button { cursor: pointer; touch-action: manipulation; }
+#buttons { position: fixed; z-index: 2; top: max(8px, env(safe-area-inset-top)); right: 8px; display: flex; gap: 6px; }
+#menu { position: fixed; inset: 0; display: flex; overflow-y: auto; text-align: center; padding: 56px 16px 16px; }
+#card { margin: auto; max-width: 340px; width: 100%; }
+</style>
+<link rel="stylesheet" href="../arcade.css">
+</head>
+<body>
+<canvas id="game" aria-label="Glisse pour couper les cordes"></canvas>
+<div id="buttons"><button id="sound" aria-label="Son">🔊</button><button id="pause" aria-label="Pause">☰</button></div>
+<div id="menu"><div id="card">
+  <h1 id="title">Coupe-Sauce</h1>
+  <p id="result">Glisse le doigt sur une corde pour la couper. Vise le pot de sauce !</p>
+  <p id="stats"></p>
+  <button id="play">Jouer</button>
+  <button id="again">Recommencer</button>
+</div></div>
+<script src="../commun.js"></script>
+<script>
+(() => {
+  // n : nugget, r : cordes [x, y], p : pot [x, y, amplitude, vitesse], f : frites, s : piques [x, y, largeur], b : rebonds [x, y, rayon]
+  const LEVELS = [
+    { n: [180, 260], r: [[180, 100]], p: [180, 560], f: [[180, 340], [180, 410], [180, 480]] },
+    { n: [80, 250], r: [[180, 110]], p: [256, 560], f: [[150, 285], [230, 330], [262, 440]] },
+    { n: [180, 230], r: [[80, 120], [290, 160]], p: [70, 560], f: [[120, 260], [80, 350], [70, 460]] },
+    { n: [70, 220], r: [[180, 100]], p: [180, 570, 120, 1.6], f: [[115, 280], [180, 300], [250, 270]] },
+    { n: [70, 230], r: [[180, 120]], p: [300, 560], f: [[130, 280], [200, 290], [275, 380]], s: [[130, 520, 90]] },
+    { n: [180, 200], r: [[60, 130], [300, 130]], p: [300, 580], f: [[230, 250], [270, 380], [300, 470]], s: [[40, 480, 130]] },
+    { n: [60, 170], r: [[160, 80]], p: [280, 570], f: [[79, 292], [185, 297], [225, 416]], b: [[60, 360, 30]] },
+    { n: [60, 210], r: [[170, 80]], p: [200, 590, 130, 2.2], f: [[110, 260], [170, 270], [240, 240]], s: [[0, 430, 80], [280, 430, 80]] },
+    { n: [180, 190], r: [[90, 80], [270, 80], [180, 60]], p: [310, 570], f: [[220, 200], [270, 290], [300, 430]], s: [[110, 450, 100]] },
+    { n: [290, 220], r: [[180, 90]], p: [52, 580], f: [[225, 255], [150, 300], [80, 440]], s: [[140, 470, 110]] },
+    { n: [300, 160], r: [[200, 70]], p: [70, 580, 40, 2.5], f: [[250, 322], [130, 275], [69, 399]], b: [[270, 400, 40]], s: [[250, 540, 110]] },
+    { n: [60, 190], r: [[150, 70], [330, 200]], p: [180, 590, 110, 2.8], f: [[120, 270], [200, 320], [180, 450]], s: [[0, 500, 60], [300, 500, 60]] }
+  ];
+  const R = 20, G = 900;
+  function make(index) {
+    const l = LEVELS[index];
+    return { x: l.n[0], y: l.n[1], px: l.n[0], py: l.n[1], t: 0, got: new Set(), result: null,
+      ropes: l.r.map(([x, y]) => ({ x, y, len: Math.hypot(l.n[0] - x, l.n[1] - y), cut: false })), level: l };
+  }
+  const potX = s => s.level.p[0] + Math.sin(s.t * (s.level.p[3] || 0)) * (s.level.p[2] || 0);
+  function simulate(s, dt) {
+    if (s.result) return;
+    s.t += dt;
+    const vx = (s.x - s.px) * .9992, vy = (s.y - s.py) * .9992;
+    s.px = s.x; s.py = s.y; s.x += vx; s.y += vy + G * dt * dt;
+    for (let pass = 0; pass < 3; pass++) for (const r of s.ropes) {
+      if (r.cut) continue;
+      const dx = s.x - r.x, dy = s.y - r.y, d = Math.hypot(dx, dy);
+      if (d > r.len) { s.x = r.x + dx / d * r.len; s.y = r.y + dy / d * r.len; }
+    }
+    for (const [bx, by, br] of s.level.b || []) {
+      const dx = s.x - bx, dy = s.y - by, d = Math.hypot(dx, dy);
+      if (d >= br + R) continue;
+      const nx = dx / d, ny = dy / d; let ux = s.x - s.px, uy = s.y - s.py;
+      const dot = ux * nx + uy * ny;
+      if (dot < 0) { ux -= 1.85 * dot * nx; uy -= 1.85 * dot * ny; }
+      s.x = bx + nx * (br + R); s.y = by + ny * (br + R); s.px = s.x - ux; s.py = s.y - uy; s.bounced = true;
+    }
+    s.level.f.forEach(([fx, fy], i) => { if (Math.hypot(s.x - fx, s.y - fy) < R + 14) s.got.add(i); });
+    for (const [sx, sy, sw] of s.level.s || []) if (s.x > sx - R * .6 && s.x < sx + sw + R * .6 && Math.abs(s.y - sy) < R * .8) s.result = 'pique';
+    const top = s.level.p[1] - 26;
+    if (s.py <= top && s.y > top && Math.abs(s.x - potX(s)) < 36) s.result = 'win';
+    else if (s.y > 690 || s.x < -60 || s.x > 420) s.result = 'perdu';
+  }
+
+  let index = 0, state, swipe = null, trail = [], wait = 0, stars;
+  try { stars = JSON.parse(localStorage.getItem('coupe-frites')) || {}; } catch { stars = {}; }
+  const load = () => { state = make(index); trail = []; swipe = null; wait = 0; };
+  const cross = (ax, ay, bx, by, cx, cy, dx, dy) => {
+    const side = (px, py, qx, qy, rx, ry) => Math.sign((qx - px) * (ry - py) - (qy - py) * (rx - px));
+    return side(ax, ay, bx, by, cx, cy) !== side(ax, ay, bx, by, dx, dy) && side(cx, cy, dx, dy, ax, ay) !== side(cx, cy, dx, dy, bx, by);
+  };
+  function cut(r) { if (r.cut) return; r.cut = true; game.tone(900, 200, .09, .25, 'square'); game.buzz(12); }
+  const game = Arcade({
+    key: 'coupe',
+    reset() { index = Math.min(LEVELS.length - 1, +game.read('niveau', 0) || 0); load(); },
+    stats: best => `Niveau ${index + 1} sur ${LEVELS.length} · 🍟 ${Object.values(stars).reduce((a, b) => a + b, 0)} / ${LEVELS.length * 3}`,
+    step(dt) {
+      const before = state.got.size;
+      state.bounced = false;
+      simulate(state, dt);
+      if (state.got.size > before) game.tone(800 + state.got.size * 200, 1600, .12, .25, 'triangle');
+      if (state.bounced) game.tone(200, 420, .1, .25);
+      trail.forEach(p => p.life -= dt * 4); trail = trail.filter(p => p.life > 0);
+      if (!state.result || (wait += dt) < .5) return;
+      if (state.result === 'win') {
+        const n = state.got.size, last = index === LEVELS.length - 1;
+        stars[index] = Math.max(stars[index] || 0, n);
+        try { localStorage.setItem('coupe-frites', JSON.stringify(stars)); } catch {}
+        game.save(index + 1);
+        [520, 660, 880].forEach((f, i) => game.tone(f, f * 1.02, .18, .25, 'sine', i * .09));
+        index = last ? 0 : index + 1; game.write('niveau', index);
+        game.end(last ? 'Tout fini !' : 'Miam !', `${'🍟'.repeat(n) || 'Aucune frite'} — ${last ? 'bravo, on recommence au début' : 'niveau suivant'}`, 'Continuer');
+      } else {
+        game.tone(250, 60, .4, .3, 'sawtooth');
+        game.end(state.result === 'pique' ? 'Aïe, les piques !' : 'Raté !', 'Essaie un autre moment.', 'Réessayer');
+      }
+    },
+    down(x, y) { swipe = [x, y]; },
+    move(x, y) {
+      if (!swipe) return;
+      for (const r of state.ropes) if (!r.cut && cross(swipe[0], swipe[1], x, y, r.x, r.y, state.x, state.y)) cut(r);
+      trail.push({ x, y, life: 1 }); swipe = [x, y];
+    },
+    up() { swipe = null; },
+    draw(c) {
+      const { x, y, w, h } = game.view, bg = c.createLinearGradient(0, -y, 0, h - y);
+      bg.addColorStop(0, '#163a5f'); bg.addColorStop(1, '#0b1630');
+      c.fillStyle = bg; c.fillRect(-x, -y, w, h);
+      c.lineCap = 'round';
+      const disc = (dx, dy, r, fill) => { c.fillStyle = fill; c.strokeStyle = '#12061f'; c.lineWidth = 3; c.beginPath(); c.arc(dx, dy, r, 0, 7); c.fill(); c.stroke(); };
+      for (const [bx, by, br] of state.level.b || []) { disc(bx, by, br, '#ff3d7f'); disc(bx, by, br * .5, '#ffc2d8'); }
+      for (const [sx, sy, sw] of state.level.s || []) {
+        c.fillStyle = '#e8edff'; c.strokeStyle = '#12061f'; c.lineWidth = 2;
+        const n = Math.max(1, Math.round(sw / 18));
+        for (let i = 0; i < n; i++) { c.beginPath(); c.moveTo(sx + i * sw / n, sy + 8); c.lineTo(sx + (i + .5) * sw / n, sy - 14); c.lineTo(sx + (i + 1) * sw / n, sy + 8); c.fill(); c.stroke(); }
+      }
+      state.level.f.forEach(([fx, fy], i) => { if (!state.got.has(i)) game.text('🍟', fx, fy + 10 + Math.sin(state.t * 3 + i) * 2, 28); });
+      const px = potX(state), py = state.level.p[1];
+      for (const r of state.ropes) {
+        disc(r.x, r.y, 9, '#ffcc00');
+        if (r.cut) continue;
+        const slack = Math.max(0, r.len - Math.hypot(state.x - r.x, state.y - r.y));
+        for (const [width, color] of [[7, '#12061f'], [3.5, '#d9a066']]) {
+          c.strokeStyle = color; c.lineWidth = width; c.beginPath(); c.moveTo(r.x, r.y);
+          c.quadraticCurveTo((r.x + state.x) / 2, (r.y + state.y) / 2 + slack, state.x, state.y); c.stroke();
+        }
+      }
+      if (state.result !== 'win') {   // le nugget
+        disc(state.x, state.y, R, '#ffb52e');
+        disc(state.x - 7, state.y - 3, 4, '#fff'); disc(state.x + 7, state.y - 3, 4, '#fff');
+        c.fillStyle = '#12061f'; c.beginPath(); c.arc(state.x, state.y + 7, 5, 0, 3.14); c.fill();
+      }
+      c.fillStyle = '#d6263f'; c.strokeStyle = '#12061f'; c.lineWidth = 4;
+      c.beginPath(); c.moveTo(px - 44, py - 26); c.lineTo(px + 44, py - 26); c.lineTo(px + 32, py + 30); c.lineTo(px - 32, py + 30); c.closePath(); c.fill(); c.stroke();
+      c.fillStyle = '#ff8a3d'; c.beginPath(); c.ellipse(px, py - 26, 40, 9, 0, 0, 7); c.fill(); c.stroke();
+      game.text('SAUCE', px, py + 12, 16);
+      if (trail.length > 1) { c.strokeStyle = '#fff'; c.lineWidth = 4; c.beginPath(); trail.forEach((p, i) => c[i ? 'lineTo' : 'moveTo'](p.x, p.y)); c.stroke(); }
+      game.text(`Niveau ${index + 1}`, 14, 40, 26, '#fff', 'left');
+    }
+  });
+  window.COUPE = { LEVELS, make, simulate, get state() { return { index, state, mode: game.mode }; }, cut: i => cut(state.ropes[i]) };
+  game.start();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,387 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Verger Fusion</title>
+<meta name="claude:search" content="Jeu mobile : lâche des fruits dans une boîte, deux fruits identiques fusionnent en un plus gros. Fruit merge puzzle game.">
+<meta name="theme-color" content="#1f2a44">
+<style>
+* { box-sizing: border-box; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #1f2a44; color: #fff;
+  font: 15px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; }
+canvas { display: block; width: 100%; height: 100dvh; touch-action: none; }
+[hidden] { display: none !important; }
+button { font: inherit; color: #fff; background: #ffffff22; border: 0; border-radius: 12px; padding: 8px 12px; cursor: pointer; touch-action: manipulation; }
+#buttons { position: fixed; z-index: 2; top: max(8px, env(safe-area-inset-top)); right: 8px; display: flex; gap: 6px; }
+#menu { position: fixed; inset: 0; display: flex; overflow-y: auto; background: #101830d9; text-align: center; padding: 60px 16px 16px; }
+#card { margin: auto; max-width: 360px; width: 100%; }
+h1 { margin: 0 0 6px; font-size: 32px; color: #ffd23f; }
+p { margin: 8px 0; }
+.big { background: #ffd23f; color: #2a1500; font-weight: 800; font-size: 19px; padding: 12px 34px; margin: 8px 0; }
+#again { display: block; margin: 0 auto; }
+#chain { width: 100%; max-width: 340px; height: auto; margin-top: 8px; }
+</style>
+<link rel="stylesheet" href="../arcade.css">
+</head>
+<body>
+<canvas id="game" aria-label="Boîte à fruits : glisse pour viser, relâche pour lâcher"></canvas>
+<div id="buttons">
+  <button id="sound" aria-label="Son">🔊</button>
+  <button id="pause" aria-label="Menu">☰</button>
+</div>
+<div id="menu">
+  <div id="card">
+    <h1 id="title">Verger Fusion</h1>
+    <p id="result">Glisse pour viser, relâche pour lâcher. Deux fruits pareils fusionnent !</p>
+    <p id="stats"></p>
+    <button id="play" class="big">Jouer</button>
+    <button id="again">Recommencer à zéro</button>
+    <canvas id="chain" width="680" height="420" aria-label="Ordre des fruits"></canvas>
+  </div>
+</div>
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const canvas = $('game'), c = canvas.getContext('2d');
+  const read = (key, fallback) => { try { return localStorage.getItem(key) ?? fallback; } catch { return fallback; } };
+  const write = (key, value) => { try { localStorage.setItem(key, value); } catch {} };
+
+  // Du plus petit au plus gros.
+  const FRUITS = [
+    { name: 'Myrtille', r: 13, color: '#5b6ee1' }, { name: 'Cerise', r: 18, color: '#e0304f' },
+    { name: 'Fraise', r: 23, color: '#ff5d6c' }, { name: 'Citron', r: 29, color: '#ffe14d' },
+    { name: 'Kiwi', r: 36, color: '#8fbf3a' }, { name: 'Orange', r: 44, color: '#ff9a2e' },
+    { name: 'Pomme', r: 53, color: '#d93a3a' }, { name: 'Pêche', r: 63, color: '#ffab91' },
+    { name: 'Coco', r: 74, color: '#9a6b4b' }, { name: 'Melon', r: 87, color: '#b9df8a' },
+    { name: 'Fruit du dragon', r: 101, color: '#ee3f9b' }
+  ];
+  const W = 360, H = 600, TOP = 78, LINE = 150, DROP_Y = 112, LEFT = 8, RIGHT = 352, FLOOR = 590;
+
+  let best = +read('verger-record', 0) || 0, muted = read('verger-muet', '0') === '1';
+  let balls, score, top, current, next, aim = W / 2, wait = 0, mode = 'menu', sparks = [], overAt = 0, record = false, combo = 0, texts = [];
+
+  // ---------- Sons ----------
+  let audio;
+  function tone(from, to, time, volume, delay = 0, type = 'sine') {
+    const Context = window.AudioContext || window.webkitAudioContext;
+    if (muted || !Context) return;
+    audio ??= new Context();
+    if (audio.state !== 'running') audio.resume();
+    const at = audio.currentTime + delay, osc = audio.createOscillator(), gain = audio.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(from, at);
+    osc.frequency.exponentialRampToValueAtTime(to, at + time);
+    gain.gain.setValueAtTime(volume, at);
+    gain.gain.exponentialRampToValueAtTime(.001, at + time);
+    osc.connect(gain).connect(audio.destination);
+    osc.start(at); osc.stop(at + time);
+  }
+  const buzz = pattern => navigator.userActivation?.hasBeenActive && navigator.vibrate?.(pattern);
+  const dropSound = () => tone(520, 240, .1, .18);
+  const mergeSound = tier => {   // plus le fruit est gros, plus le « plop » est grave et riche
+    const f = 620 * .9 ** tier;
+    tone(f, f * 2, .14, .3); tone(f * 1.5, f * 3, .1, .12, .05);
+    if (tier >= 6) [1, 1.25, 1.5].forEach((k, i) => tone(f * 2 * k, f * 2 * k, .3, .1, .12 + i * .07));
+    buzz(10 + tier * 4);
+  };
+
+  // ---------- Règles ----------
+  // Plus on a fabriqué gros, plus les fruits à lâcher sont gros.
+  function draw_fruit_tier() {
+    const low = top >= 8 ? 2 : top >= 6 ? 1 : 0, high = Math.min(4, Math.max(1, top - 2));
+    return low + Math.floor(Math.random() * (high - low + 1));
+  }
+  const ball = (tier, x, y, vx = 0, vy = 0) =>
+    ({ tier, x, y, px: x - vx, py: y - vy, r: FRUITS[tier].r, angle: 0, age: 0, high: 0 });
+
+  function reset() {
+    balls = []; sparks = []; texts = []; combo = 0; score = 0; top = 0; record = false; wait = 0;
+    current = 0; next = draw_fruit_tier();
+    write('verger-partie', '');
+  }
+  function save() {
+    if (mode === 'over') return write('verger-partie', '');
+    write('verger-partie', JSON.stringify({ score, top, current, next,
+      balls: balls.map(b => [b.tier, Math.round(b.x), Math.round(b.y)]) }));
+  }
+  function load() {
+    try {
+      const s = JSON.parse(read('verger-partie', ''));
+      reset();
+      ({ score, top, current, next } = s);
+      balls = s.balls.map(([t, x, y]) => ball(t, x, y));
+      save();   // reset() l'avait effacée : on la réécrit tout de suite
+      return balls.length > 0;
+    } catch { reset(); return false; }
+  }
+
+  function drop() {
+    if (mode !== 'run' || wait > 0) return;
+    const r = FRUITS[current].r;
+    // Un minuscule décalage : sinon les fruits s'empilent en colonne parfaite.
+    balls.push(ball(current, clampAim(aim, r) + (Math.random() - .5), DROP_Y));
+    current = next; next = draw_fruit_tier(); wait = .45;
+    combo = 0;
+    dropSound();
+  }
+  const clampAim = (x, r) => Math.min(RIGHT - r, Math.max(LEFT + r, x));
+
+  function addScore(points) {
+    score += points;
+    if (score > best) { best = score; record = true; write('verger-record', best); }
+  }
+
+  // ---------- Physique (cercles, pas fixe de 1/120 s) ----------
+  function walls(b) {
+    if (b.x < LEFT + b.r) b.x = LEFT + b.r;
+    if (b.x > RIGHT - b.r) b.x = RIGHT - b.r;
+    if (b.y > FLOOR - b.r) { b.y = FLOOR - b.r; b.px += (b.x - b.px) * .08; }   // frottement au sol
+  }
+
+  function step(dt) {
+    wait -= dt;
+    for (const b of balls) {
+      let vx = (b.x - b.px) * .995, vy = (b.y - b.py) * .995;
+      const speed = Math.hypot(vx, vy);
+      if (speed > 9) { vx *= 9 / speed; vy *= 9 / speed; }   // pas de fruit qui traverse les autres
+      b.px = b.x; b.py = b.y;
+      b.x += vx; b.y += vy + 1100 * dt * dt;
+      b.angle += vx / b.r;
+      b.age += dt;
+      b.r = Math.min(FRUITS[b.tier].r, b.r + 90 * dt);   // un fruit fusionné grossit en douceur
+      walls(b);
+    }
+    const merges = [], taken = new Set();
+    for (let pass = 0; pass < 6; pass++)
+      for (let i = 0; i < balls.length; i++) {
+        const a = balls[i];
+        for (let j = i + 1; j < balls.length; j++) {
+          const b = balls[j], dx = b.x - a.x, dy = b.y - a.y, min = a.r + b.r, d2 = dx * dx + dy * dy;
+          if (d2 > (min + .6) * (min + .6)) continue;
+          if (a.tier === b.tier && !taken.has(a) && !taken.has(b)) { taken.add(a); taken.add(b); merges.push([a, b]); }
+          if (d2 >= min * min) continue;
+          const d = Math.sqrt(d2) || .01, push = (min - d) * .5;
+          const share = b.r * b.r / (a.r * a.r + b.r * b.r);   // le plus lourd bouge le moins
+          const nx = d2 ? dx / d : 0, ny = d2 ? dy / d : 1;
+          a.x -= nx * push * share; a.y -= ny * push * share;
+          b.x += nx * push * (1 - share); b.y += ny * push * (1 - share);
+          walls(a); walls(b);
+        }
+      }
+    for (const [a, b] of merges) {
+      balls.splice(balls.indexOf(a), 1); balls.splice(balls.indexOf(b), 1);
+      const x = (a.x + b.x) / 2, y = (a.y + b.y) / 2, tier = a.tier + 1;
+      mergeSound(a.tier);
+      // Plusieurs fusions avec le même fruit lâché : les points sont multipliés.
+      const points = (tier + 1) * (tier + 2) / 2 * ++combo;
+      addScore(points);
+      texts.push({ text: `+${points}`, x, y, life: 1 });
+      if (combo > 1) {
+        texts.push({ text: `COMBO x${combo} !`, x: W / 2, y: 220, life: 1.3, big: true });
+        tone(440 * 1.14 ** Math.min(combo, 10), 880 * 1.14 ** Math.min(combo, 10), .18, .22, .1);
+      }
+      for (let i = 0; i < 8 + tier * 2; i++) {
+        const angle = Math.random() * 7, speed = 40 + Math.random() * 120;
+        sparks.push({ x, y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed, life: .6, color: FRUITS[a.tier].color });
+      }
+      if (tier >= FRUITS.length) { addScore(200); continue; }   // deux fruits du dragon : ils disparaissent
+      const merged = ball(tier, x, y);
+      merged.r = a.r; walls(merged);
+      balls.push(merged);
+      top = Math.max(top, tier);
+    }
+    // Perdu si un fruit reste au-dessus de la ligne.
+    for (const b of balls) b.high = b.age > 1 && b.y - b.r < LINE ? b.high + dt : 0;
+    if (balls.some(b => b.high > 2.5)) end();
+  }
+
+  function end() {
+    mode = 'over'; overAt = performance.now(); save();
+    tone(330, 80, .6, .3, 0, 'triangle'); buzz([80, 60, 120]);
+    showMenu();
+  }
+
+  // ---------- Dessin ----------
+  function drawFruit(g, tier, x, y, r, angle = 0) {
+    const fruit = FRUITS[tier];
+    g.save(); g.translate(x, y); g.rotate(angle);
+    g.fillStyle = fruit.color; g.beginPath(); g.arc(0, 0, r, 0, 7); g.fill();
+    g.save(); g.clip();
+    const dots = (n, color, size) => {
+      g.fillStyle = color;
+      for (let i = 1; i <= n; i++) {
+        const a = i * 2.4, d = r * .85 * Math.sqrt(i / n);
+        g.beginPath(); g.arc(Math.cos(a) * d, Math.sin(a) * d, r * size, 0, 7); g.fill();
+      }
+    };
+    if (tier === 2) dots(16, '#ffe9a0', .045);
+    if (tier === 4) dots(24, '#33400f', .035);
+    if (tier === 5) dots(30, '#e07b10', .025);
+    if (tier === 8) dots(40, '#6d452e', .05);
+    if (tier === 9) {
+      g.strokeStyle = '#8fbf62'; g.lineWidth = r * .08;
+      for (let i = -2; i <= 2; i++) { g.beginPath(); g.ellipse(i * r * .22, 0, r * .25, r * 1.1, 0, 0, 7); g.stroke(); }
+    }
+    if (tier === 10) dots(14, '#8ddb4a', .09);
+    g.fillStyle = '#ffffff45'; g.beginPath(); g.ellipse(-r * .38, -r * .45, r * .3, r * .18, -.7, 0, 7); g.fill();
+    g.fillStyle = '#00000022'; g.beginPath(); g.arc(0, r * 1.5, r * 1.35, 0, 7); g.fill();
+    g.restore();
+    // Queue et feuille
+    g.strokeStyle = '#5c3b1e'; g.lineWidth = Math.max(2, r * .08); g.lineCap = 'round';
+    g.beginPath(); g.moveTo(0, -r * .9); g.quadraticCurveTo(r * .02, -r * 1.14, r * .16, -r * 1.18); g.stroke();
+    g.fillStyle = '#4caf50'; g.beginPath(); g.ellipse(-r * .2, -r * 1.02, r * .24, r * .11, .4, 0, 7); g.fill();
+    // Visage
+    for (const side of [-1, 1]) {
+      g.fillStyle = '#1c1020'; g.beginPath(); g.arc(side * r * .3, r * .02, r * .11, 0, 7); g.fill();
+      g.fillStyle = '#fff'; g.beginPath(); g.arc(side * r * .3 - r * .035, -r * .02, r * .04, 0, 7); g.fill();
+      g.fillStyle = '#ff3b7a40'; g.beginPath(); g.arc(side * r * .52, r * .24, r * .12, 0, 7); g.fill();
+    }
+    g.strokeStyle = '#1c1020'; g.lineWidth = Math.max(1.2, r * .07);
+    g.beginPath(); g.arc(0, r * .18, r * .17, .25, Math.PI - .25); g.stroke();
+    g.restore();
+  }
+
+  let view = { scale: 1, x: 0, y: 0 };
+  function resize() {
+    const ratio = Math.min(devicePixelRatio || 1, 2), w = canvas.clientWidth, h = canvas.clientHeight;
+    canvas.width = w * ratio; canvas.height = h * ratio;
+    const scale = Math.min(w / W, h / H);
+    view = { scale: scale * ratio, x: (w - W * scale) / 2 * ratio, y: (h - H * scale) / 2 * ratio };
+  }
+
+  function render(time) {
+    c.setTransform(1, 0, 0, 1, 0, 0);
+    c.clearRect(0, 0, canvas.width, canvas.height);
+    c.setTransform(view.scale, 0, 0, view.scale, view.x, view.y);
+    c.fillStyle = '#fff3d6'; c.fillRect(LEFT, TOP, RIGHT - LEFT, FLOOR - TOP);
+    c.strokeStyle = '#c8894a'; c.lineWidth = 8; c.lineJoin = 'round';
+    c.beginPath(); c.moveTo(LEFT - 4, TOP); c.lineTo(LEFT - 4, FLOOR + 4); c.lineTo(RIGHT + 4, FLOOR + 4); c.lineTo(RIGHT + 4, TOP); c.stroke();
+    const danger = Math.max(0, ...balls.map(b => b.high));
+    c.strokeStyle = danger > .4 && Math.floor(time / 150) % 2 ? '#e0103a' : '#e0506a66';
+    c.lineWidth = 3; c.setLineDash([10, 8]);
+    c.beginPath(); c.moveTo(LEFT, LINE); c.lineTo(RIGHT, LINE); c.stroke(); c.setLineDash([]);
+
+    if (mode === 'run') {
+      const r = FRUITS[current].r, x = clampAim(aim, r);
+      c.strokeStyle = '#1f2a4433'; c.lineWidth = 2; c.setLineDash([4, 8]);
+      c.beginPath(); c.moveTo(x, DROP_Y + r); c.lineTo(x, FLOOR); c.stroke(); c.setLineDash([]);
+      if (wait <= 0) drawFruit(c, current, x, DROP_Y, r);
+    }
+    for (const b of balls) drawFruit(c, b.tier, b.x, b.y, b.r, b.angle);
+    for (const s of sparks) {
+      c.globalAlpha = s.life / .6; c.fillStyle = s.color;
+      c.beginPath(); c.arc(s.x, s.y, 4, 0, 7); c.fill();
+    }
+    for (const t of texts) {
+      c.globalAlpha = Math.min(1, t.life * 2);
+      c.font = `900 ${t.big ? 34 : 20}px \"Lilita One\", system-ui, sans-serif`; c.textAlign = 'center';
+      c.lineWidth = 6; c.lineJoin = 'round'; c.strokeStyle = '#1f2a44'; c.fillStyle = t.big ? '#ffd23f' : '#fff';
+      const ty = t.y - (1.3 - t.life) * 34;
+      c.strokeText(t.text, t.x, ty); c.fillText(t.text, t.x, ty);
+    }
+    c.globalAlpha = 1;
+    // Compteur de points, bien visible au milieu.
+    c.fillStyle = '#fff'; c.textAlign = 'center'; c.font = '800 38px \"Lilita One\", system-ui, sans-serif';
+    c.fillText(score, W / 2, 46);
+    c.font = '13px \"Lilita One\", system-ui, sans-serif'; c.fillStyle = '#ffffffaa';
+    c.fillText(`points · record ${best}`, W / 2, 66);
+    c.fillText('Ensuite', 34, 22);
+    drawFruit(c, next, 34, 52, Math.min(20, FRUITS[next].r));
+  }
+
+  // La suite des fruits, dans le menu.
+  function drawChain() {
+    const g = $('chain').getContext('2d');
+    g.clearRect(0, 0, 680, 420);
+    let x = 10, y = 70;
+    FRUITS.forEach((f, i) => {
+      const r = 16 + i * 7;
+      if (x + r * 2 > 670) { x = 10; y += i > 8 ? 180 : 140; }
+      drawFruit(g, i, x + r, y, r);
+      x += r * 2 + 14;
+    });
+  }
+
+  function showMenu() {
+    $('menu').hidden = false;
+    const over = mode === 'over';
+    $('title').textContent = over ? (record ? '🏆 Nouveau record !' : 'La boîte déborde !') : 'Verger Fusion';
+    if (over) $('result').textContent = `${score} points · plus gros fruit : ${FRUITS[top].name}`;
+    $('stats').textContent = `Record : ${best}`;
+    $('play').textContent = over ? 'Rejouer' : balls.length ? 'Reprendre' : 'Jouer';
+    $('again').hidden = over || !balls.length;
+  }
+
+  function play() {
+    if (mode === 'over') {
+      if (performance.now() - overAt < 600) return;   // pas de relance par accident
+      reset();
+    }
+    mode = 'run'; $('menu').hidden = true; wait = .25;
+  }
+  $('play').onclick = play;
+  // Deux touches : on n'efface pas une partie par erreur.
+  $('again').onclick = () => {
+    const b = $('again');
+    if (b.textContent !== 'Sûr ?') {
+      b.textContent = 'Sûr ?';
+      return setTimeout(() => b.textContent = 'Recommencer à zéro', 2500);
+    }
+    b.textContent = 'Recommencer à zéro';
+    reset(); mode = 'run'; play();
+  };
+  $('pause').onclick = () => {
+    if (mode !== 'run') return;
+    mode = 'menu'; save(); showMenu();
+  };
+  $('sound').onclick = () => {
+    muted = !muted; write('verger-muet', muted ? '1' : '0');
+    $('sound').textContent = muted ? '🔇' : '🔊';
+    if (!muted) dropSound();
+  };
+  $('sound').textContent = muted ? '🔇' : '🔊';
+
+  // ---------- Commandes : glisser pour viser, relâcher pour lâcher ----------
+  const toGame = e => (e.clientX * canvas.width / canvas.clientWidth - view.x) / view.scale;
+  let finger = null;
+  canvas.addEventListener('pointerdown', e => {
+    if (finger !== null) return;
+    finger = e.pointerId; aim = toGame(e); canvas.setPointerCapture(e.pointerId);
+  });
+  canvas.addEventListener('pointermove', e => { if (finger === null || e.pointerId === finger) aim = toGame(e); });
+  canvas.addEventListener('pointerup', e => {
+    if (e.pointerId !== finger) return;
+    finger = null; aim = toGame(e); drop();
+  });
+  canvas.addEventListener('pointercancel', () => finger = null);
+  addEventListener('resize', resize);
+  document.addEventListener('visibilitychange', () => { if (document.hidden && mode === 'run') { mode = 'menu'; save(); showMenu(); } });
+  addEventListener('pagehide', () => { if (mode !== 'over') save(); });
+
+  let previous = null, pending = 0, sinceSave = 0;
+  function frame(time) {
+    const elapsed = Math.min(.1, (time - (previous ?? time)) / 1000);
+    previous = time;
+    if (mode === 'run') {
+      pending += elapsed;
+      while (pending >= 1 / 120 && mode === 'run') { step(1 / 120); pending -= 1 / 120; }
+      sinceSave += elapsed;
+      if (sinceSave > 2 && mode === 'run') { sinceSave = 0; save(); }
+    }
+    for (const s of sparks) { s.x += s.vx * elapsed; s.y += s.vy * elapsed; s.vy += 300 * elapsed; s.life -= elapsed; }
+    sparks = sparks.filter(s => s.life > 0);
+    texts.forEach(t => t.life -= elapsed);
+    texts = texts.filter(t => t.life > 0);
+    render(time);
+    requestAnimationFrame(frame);
+  }
+
+  // Pour les tests automatiques.
+  window.VERGER = { get state() { return { mode, score, top, balls, current, next }; }, step, drop, set aim(x) { aim = x; } };
+  load(); resize(); drawChain(); showMenu();
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

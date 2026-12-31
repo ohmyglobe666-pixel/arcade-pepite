@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Resto Express</title>
+<meta name="claude:search" content="Jeu mobile de restaurant : assemble les hamburgers des clients avant qu’ils partent. Cooking game.">
+<meta name="theme-color" content="#12061f">
+<style>
+* { box-sizing: border-box; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #12061f; color: #fff; font-size: 15px; line-height: 1.4; }
+canvas { display: block; width: 100%; height: 100dvh; touch-action: none; }
+[hidden] { display: none !important; }
+button { cursor: pointer; touch-action: manipulation; }
+#buttons { position: fixed; z-index: 2; top: max(8px, env(safe-area-inset-top)); right: 8px; display: flex; gap: 6px; }
+#menu { position: fixed; inset: 0; display: flex; overflow-y: auto; text-align: center; padding: 56px 16px 16px; }
+#card { margin: auto; max-width: 340px; width: 100%; }
+</style>
+<link rel="stylesheet" href="../arcade.css">
+</head>
+<body>
+<canvas id="game" aria-label="Touche les ingrédients dans l’ordre"></canvas>
+<div id="buttons"><button id="sound" aria-label="Son">🔊</button><button id="pause" aria-label="Pause">☰</button></div>
+<div id="menu"><div id="card">
+  <h1 id="title">Resto Express</h1>
+  <p id="result">Prépare les burgers demandés, de bas en haut, avant que les clients s’énervent.</p>
+  <p id="stats"></p>
+  <button id="play">Jouer</button>
+</div></div>
+<script src="../commun.js"></script>
+<script src="../kit.js"></script>
+<script>
+(() => {
+  const K = Kit, fx = K.fx();
+  const ING = { pain: ['Pain', '#e8a24a'], steak: ['Steak', '#7a3f22'], fromage: ['Fromage', '#ffcc33'], salade: ['Salade', '#6fcf3f'], tomate: ['Tomate', '#ef3e3e'], oignon: ['Oignon', '#c58ae0'] };
+  const KEYS = Object.keys(ING);
+  let clients, plate, score, served, lives, time, next, wrong;
+  function order() {
+    const pool = KEYS.slice(1, Math.min(KEYS.length, 4 + Math.floor(served / 4))), n = Math.min(5, 1 + Math.floor(served / 3) + (Math.random() < .5 ? 1 : 0));
+    const fill = ['steak']; while (fill.length < n) fill.push(pool[Math.random() * pool.length | 0]);
+    fill.sort(() => Math.random() - .5);
+    return ['pain', ...fill, 'pain'];
+  }
+  function arrive() {
+    const i = clients.findIndex(c => !c); if (i < 0) return;
+    const list = order(), patience = Math.max(9, 24 - served * .35) + list.length * 1.3;
+    clients[i] = { list, patience, max: patience, hue: Math.random() * 360 | 0, happy: 0 };
+    game.tone(700, 1000, .08, .12);
+  }
+  const fits = list => plate.every((p, i) => list[i] === p);
+  function add(key) {
+    plate.push(key); game.tone(250 + plate.length * 60, 320 + plate.length * 60, .07, .18, 'square');
+    const waiting = clients.filter(c => c && !c.happy);
+    const match = waiting.filter(c => fits(c.list));
+    if (!match.length) { plate = []; wrong = .4; game.tone(160, 70, .25, .25, 'sawtooth'); game.buzz(60); fx.say(180, 390, 'Pas bon !', '#ff6b81', 26); for (const c of waiting) c.patience -= 2; return; }
+    const done = match.filter(c => c.list.length === plate.length).sort((a, b) => a.patience - b.patience)[0];
+    if (!done) return;
+    const i = clients.indexOf(done), tip = Math.round(done.patience / done.max * 10), pay = done.list.length * 3 + tip;
+    score += pay; served++; game.save(score); done.happy = .8; plate = [];
+    fx.say(62 + i * 118, 180, `+${pay}`, '#ffd23f', 28); fx.burst(62 + i * 118, 140, '#ffd23f', 14); game.tone(600, 1400, .25, .2); game.buzz(20);
+  }
+  const slot = i => [12 + (i % 3) * 114, 500 + Math.floor(i / 3) * 66];
+  function tap(x, y) {
+    KEYS.forEach((k, i) => { const [bx, by] = slot(i); if (x >= bx && x < bx + 108 && y >= by && y < by + 60) add(k); });
+    if (x > 272 && y > 440 && y < 490 && plate.length) { plate = []; game.tone(400, 200, .1, .15); }
+  }
+  // une couche de hamburger vue de face ; renvoie sa hauteur
+  function layer(c, key, x, y, w, top) {
+    const col = ING[key][1], h = key === 'pain' ? (top ? .3 : .18) * w : key === 'steak' ? .17 * w : .1 * w;
+    if (key === 'pain' && top) { c.beginPath(); c.ellipse(x, y, w / 2, h, 0, Math.PI, 0); c.closePath(); c.fillStyle = col; c.fill(); c.lineWidth = 2.5; c.strokeStyle = K.INK; c.stroke(); for (const s of [-.25, 0, .25]) K.oval(c, x + s * w, y - h * .65 + Math.abs(s) * h * .5, w * .025, w * .015, '#fff1cc', 0); }
+    else if (key === 'salade') { const pts = []; for (let i = 0; i <= 8; i++) pts.push([x - w * .54 + i * w * .135, y - (i % 2 ? h * .2 : h)]); K.poly(c, [...pts, [x + w * .5, y], [x - w * .5, y]], col, 2.5); }
+    else if (key === 'fromage') K.poly(c, [[x - w * .5, y - h], [x + w * .5, y - h], [x + w * .5, y], [x + w * .2, y], [x + w * .12, y + h * .7], [x + w * .02, y], [x - w * .5, y]], col, 2.5);
+    else K.box(c, x - w / 2, y - h, w, h, col, h / 2, 2.5);
+    return h;
+  }
+  function burger(c, list, x, y, w) { list.forEach((k, i) => { y -= layer(c, k, x, y, w, k === 'pain' && i > 0); }); }
+  const game = Arcade({
+    key: 'resto',
+    reset() { clients = [null, null, null]; plate = []; score = 0; served = 0; lives = 3; time = 0; next = 0; wrong = 0; fx.clear(); },
+    stats: best => `Record : ${best} pièces`,
+    step(dt) {
+      time += dt; next -= dt; wrong = Math.max(0, wrong - dt); fx.step(dt);
+      if (next <= 0 || !clients.some(Boolean)) { arrive(); next = Math.max(3.5, 8 - served * .15); }
+      clients.forEach((c, i) => {
+        if (!c) return;
+        if (c.happy) { if ((c.happy -= dt) <= 0) clients[i] = null; return; }
+        if ((c.patience -= dt) <= 0) {
+          clients[i] = null; lives--; plate = []; game.tone(200, 70, .4, .3, 'sawtooth'); game.buzz(100); fx.say(62 + i * 118, 180, 'Parti !', '#ff6b81');
+          if (lives <= 0) game.end(game.record ? 'Record !' : 'Resto fermé', `${served} clients · ${score} pièces`);
+        }
+      });
+    },
+    down: tap,
+    draw(c) {
+      const { x, y, w, h } = game.view;
+      c.fillStyle = '#2b6f6a'; c.fillRect(-x, -y, w, h);
+      c.fillStyle = '#31807a'; for (let i = -4; i < 12; i++) c.fillRect(i * 48, -y, 24, h);
+      clients.forEach((cl, i) => {
+        if (!cl) return;
+        const cx = 62 + i * 118, mood = cl.happy ? 2 : cl.patience / cl.max > .5 ? 1 : cl.patience / cl.max > .25 ? 0 : -1;
+        const hop = cl.happy ? Math.abs(Math.sin(time * 14)) * 8 : 0;
+        K.box(c, cx - 36, 176 - hop, 72, 60, `hsl(${cl.hue} 60% 55%)`, 22); K.disc(c, cx, 148 - hop, 30, mood < 0 ? '#ff9d8a' : '#ffd2ac');
+        K.eyes(c, cx, 142 - hop, 10, 6);
+        c.beginPath(); c.arc(cx, 162 - hop - mood * 4, 10, mood >= 0 ? .2 : 3.4, mood >= 0 ? 2.9 : 6); c.lineWidth = 3; c.strokeStyle = K.INK; c.stroke();
+        if (mood < 0) for (const s of [-1, 1]) K.line(c, [cx + s * 18, 128], [cx + s * 5, 134], K.INK, 3);
+        if (!cl.happy) {
+          K.box(c, cx - 50, 224, 100, 132, '#fff', 14); burger(c, cl.list, cx, 344, 66);
+          K.box(c, cx - 44, 362, 88, 10, K.INK, 5, 0); K.box(c, cx - 42, 364, 84 * cl.patience / cl.max, 6, mood > 0 ? '#38e05a' : mood === 0 ? '#ffcc00' : '#ff3d5a', 3, 0);
+        }
+      });
+      K.box(c, -x - 10, 236 + 150, w + 20, 110, '#b9783f', 0);
+      K.oval(c, 180, 484, 74, 14, '#e9ecf5');
+      c.save(); if (wrong) c.translate(Math.sin(time * 60) * 6, 0); burger(c, plate, 180, 482, 96); c.restore();
+      if (plate.length) { K.box(c, 280, 446, 72, 40, '#ff6b81', 10); game.text('Jeter', 316, 473, 18); }
+      KEYS.forEach((k, i) => { const [bx, by] = slot(i); K.box(c, bx, by, 108, 60, '#fff', 12); layer(c, k, bx + 54, by + (k === 'pain' ? 34 : 30), 62, k === 'pain'); game.text(ING[k][0], bx + 54, by + 53, 15); });
+      fx.draw(c, game);
+      game.text(`${score} pièces`, 12, 34, 24, '#ffd23f', 'left');
+      for (let i = 0; i < 3; i++) K.disc(c, 26 + i * 28, 60, 10, i < lives ? '#ff3d7f' : '#00000055');
+      if (!served) game.text('Empile de bas en haut', 180, 100, 18);
+    }
+  });
+  window.GAME = { get state() { return { clients, plate, score, served, lives, mode: game.mode }; }, add };
+  game.start();
+})();
+</script>
+</body>
+</html>

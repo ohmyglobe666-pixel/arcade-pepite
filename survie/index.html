@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Survie Zombie</title>
+<meta name="claude:search" content="Jeu mobile de survie infinie contre des zombies : tir automatique, armes qui évoluent, magie et fusions, boss, équipement et quêtes. Zombie survivor arena shooter.">
+<meta name="theme-color" content="#15132a">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="game" aria-label="Glisse pour déplacer ton survivant"></canvas>
+<div id="buttons"><button id="pause" aria-label="Pause">II</button></div>
+<div id="menu"><div id="card" data-mode="menu">
+  <div id="top"></div>
+  <h1 id="title">Survie Zombie</h1>
+  <p id="result"></p>
+  <p id="stats"></p>
+  <div id="panel"></div>
+  <button id="resume" type="button" hidden></button>
+  <button id="play">JOUER</button>
+  <button id="again" hidden>Recommencer</button>
+  <div id="after"><button id="sound" aria-label="Son" hidden>🔊</button><button id="quit" hidden></button></div>
+  <nav id="nav">
+    <button type="button" data-tab="boutique" data-icon="coffre">Boutique</button>
+    <button type="button" data-tab="equip" data-icon="veste">Équipement</button>
+    <button type="button" data-tab="combat" data-icon="degats">Combat</button>
+    <button type="button" data-tab="quetes" data-icon="perce">Quêtes</button>
+    <button type="button" data-tab="talents" data-icon="surcharge">Talents</button>
+  </nav>
+</div></div>
+<script src="../commun.js"></script>
+<script src="armes.js"></script>
+<script src="monstres.js"></script>
+<script src="art.js"></script>
+<script src="magie.js"></script>
+<script src="sorts.js"></script>
+<script src="menu.js"></script>
+<script src="jeu.js"></script>
+</body>
+</html>

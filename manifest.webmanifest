@@ -1,0 +1,10 @@
+{
+  "name": "Arcade Pépite",
+  "short_name": "Arcade",
+  "lang": "fr",
+  "start_url": ".",
+  "display": "standalone",
+  "background_color": "#17151f",
+  "theme_color": "#17151f",
+  "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}

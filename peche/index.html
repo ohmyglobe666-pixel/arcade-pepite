@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Grande Pêche</title>
+<meta name="claude:search" content="Jeu mobile de pêche : descends l’hameçon sans rien toucher puis attrape des poissons en remontant. Fishing game.">
+<meta name="theme-color" content="#12061f">
+<style>
+* { box-sizing: border-box; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #12061f; color: #fff; font-size: 15px; line-height: 1.4; }
+canvas { display: block; width: 100%; height: 100dvh; touch-action: none; }
+[hidden] { display: none !important; }
+button { cursor: pointer; touch-action: manipulation; }
+#buttons { position: fixed; z-index: 2; top: max(8px, env(safe-area-inset-top)); right: 8px; display: flex; gap: 6px; }
+#menu { position: fixed; inset: 0; display: flex; overflow-y: auto; text-align: center; padding: 56px 16px 16px; }
+#card { margin: auto; max-width: 340px; width: 100%; }
+</style>
+<link rel="stylesheet" href="../arcade.css">
+</head>
+<body>
+<canvas id="game" aria-label="Glisse le doigt pour guider l’hameçon"></canvas>
+<div id="buttons"><button id="sound" aria-label="Son">🔊</button><button id="pause" aria-label="Pause">☰</button></div>
+<div id="menu"><div id="card">
+  <h1 id="title">Grande Pêche</h1>
+  <p id="result">Glisse ton doigt. Descends le plus profond possible, puis remplis ta ligne en remontant.</p>
+  <p id="stats"></p>
+  <button id="play">Jouer</button>
+</div></div>
+<script src="../commun.js"></script>
+<script src="../kit.js"></script>
+<script>
+(() => {
+  const K = Kit, fx = K.fx();
+  // nom, valeur, couleur, taille, profondeur minimale (m), vitesse
+  const FISH = [['Sardine', 2, '#a9c7d9', 13, 0, 50], ['Rougeot', 4, '#ff6b5a', 16, 0, 60], ['Lune jaune', 7, '#ffd23f', 19, 15, 40], ['Perroquet', 12, '#38d9a9', 20, 30, 75], ['Pointu', 18, '#7b8cff', 24, 50, 110],
+    ['Globe', 26, '#d9a066', 23, 70, 45], ['Rose des fonds', 40, '#ff77b7', 21, 95, 80], ['Lanterne', 60, '#8a6dd9', 25, 125, 55], ['Doré royal', 120, '#ffb300', 24, 150, 140], ['Ancêtre', 250, '#4fe0d0', 34, 190, 60]];
+  const SURFACE = 150, M = 10;   // M pixels = 1 mètre
+  let fish, jelly, hook, state, depth, caught, score, dives, deepest, spawned, time, target, wait, known;
+  const loadKnown = () => { try { return JSON.parse(game.read('especes', '[]')); } catch { return []; } };
+  const capacity = () => 5 + Math.floor(deepest / 40);
+  function populate(upTo) {
+    while (spawned < upTo) {
+      const m = spawned / M, pool = FISH.filter(f => f[4] <= m && m - f[4] < 120), f = pool[Math.min(pool.length - 1, Math.floor(Math.random() ** 1.5 * pool.length))] || FISH[0];
+      fish.push({ f, x: 20 + Math.random() * 320, y: SURFACE + spawned + 80, dir: Math.random() < .5 ? -1 : 1, on: true });
+      if (m > 25 && Math.random() < .14) jelly.push({ x: 30 + Math.random() * 300, y: SURFACE + spawned + 130, p: Math.random() * 6 });
+      spawned += Math.max(34, 62 - m * .12);
+    }
+  }
+  function cast() {
+    fish = []; jelly = []; spawned = 40; hook = { x: 180, y: SURFACE }; state = 'ready'; depth = 0; caught = []; target = 180; populate(1000);
+  }
+  function finish() {
+    const sum = caught.reduce((a, f) => a + f[1], 0);
+    score += sum; game.save(score);
+    let fresh = 0; for (const f of caught) if (!known.includes(f[0])) { known.push(f[0]); fresh++; }
+    game.write('especes', JSON.stringify(known));
+    fx.say(180, 240, `+${sum} pièces`, '#ffd23f', 34); if (fresh) fx.say(180, 285, `${fresh} nouvelle${fresh > 1 ? 's' : ''} espèce${fresh > 1 ? 's' : ''} !`, '#38e05a');
+    game.tone(500, 1200, .4, .2); dives--; state = 'show'; wait = 2;
+  }
+  function bite() { state = 'up'; game.tone(500, 200, .25, .25, 'triangle'); game.buzz(40); }
+  const game = Arcade({
+    key: 'peche',
+    reset() { known = loadKnown(); score = 0; dives = 3; deepest = 0; time = 0; fx.clear(); cast(); },
+    stats: best => `Record : ${best} pièces · ${loadKnown().length}/${FISH.length} espèces`,
+    step(dt) {
+      time += dt; fx.step(dt);
+      for (const a of fish) { a.x += a.dir * a.f[5] * dt; if (a.x < 12) a.dir = 1; if (a.x > 348) a.dir = -1; }
+      for (const j of jelly) { j.p += dt * 2; j.x += Math.sin(j.p) * 22 * dt; }
+      if (state === 'show') { if ((wait -= dt) <= 0) dives ? cast() : game.end(game.record ? 'Record !' : 'Fin de la pêche', `${score} pièces`); return; }
+      if (state === 'ready') return;
+      hook.x += (target - hook.x) * Math.min(1, dt * 9);
+      if (state === 'down') {
+        hook.y += (170 + Math.min(220, depth)) * dt; depth = (hook.y - SURFACE) / M; deepest = Math.max(deepest, depth); populate(hook.y - SURFACE + 700);
+        if (fish.some(a => a.on && Math.hypot(a.x - hook.x, a.y - hook.y) < a.f[3] * .8 + 5) || jelly.some(j => Math.hypot(j.x - hook.x, j.y - hook.y) < 19)) bite();
+      } else {
+        hook.y -= 230 * dt;
+        for (const a of fish) if (a.on && caught.length < capacity() && Math.hypot(a.x - hook.x, a.y - hook.y) < a.f[3] + 8) {
+          a.on = false; caught.push(a.f); fx.burst(180, 320, a.f[2], 8); fx.say(hook.x, 290, `${a.f[0]} +${a.f[1]}`, a.f[2], 18); game.tone(400 + caught.length * 60, 900 + caught.length * 60, .1, .2);
+        }
+        for (const j of jelly) if (!j.used && Math.hypot(j.x - hook.x, j.y - hook.y) < 19) { j.used = true; const lost = caught.pop(); if (lost) { fx.say(hook.x, 290, `${lost[0]} perdu !`, '#ff6b81', 18); game.tone(300, 80, .3, .25, 'sawtooth'); game.buzz(80); } }
+        if (hook.y <= SURFACE) { hook.y = SURFACE; finish(); }
+      }
+    },
+    down(x) { target = x; if (state === 'ready') { state = 'down'; game.tone(700, 300, .3, .2); } },
+    move(x) { target = x; },
+    draw(c) {
+      const { x, y, w, h } = game.view, cam = Math.max(0, hook.y - 320), deep = Math.min(1, cam / 2000);
+      c.fillStyle = `hsl(${205 + deep * 40} 65% ${48 - deep * 36}%)`; c.fillRect(-x, -y, w, h);
+      c.save(); c.translate(0, -cam);
+      c.fillStyle = '#ffd9a0'; c.fillRect(-x, -y - 10, w, SURFACE + y + 10);
+      K.disc(c, 290, 60, 26, '#ffb52e', 0);
+      c.fillStyle = '#ffffff55'; for (let i = -3; i < 10; i++) c.fillRect(i * 70 + Math.sin(time * 2 + i) * 8, SURFACE, 44, 4);
+      c.fillStyle = '#ffffff14'; for (let i = 0; i < 40; i++) { const yy = SURFACE + ((i * 137 - time * 30) % 900 + 900) % 900 + Math.floor(cam / 900) * 900; c.beginPath(); c.arc((i * 83) % 360, yy, 2 + i % 3, 0, K.TAU); c.fill(); }
+      K.poly(c, [[20, 118], [130, 118], [112, 150], [38, 150]], '#c0392b'); K.disc(c, 62, 84, 13, '#ffd2ac'); K.box(c, 50, 96, 24, 24, '#3b6fd6', 8); K.poly(c, [[46, 76], [78, 76], [70, 62], [54, 62]], '#ffd23f');
+      K.line(c, [72, 104], [180, 92], '#7a4a25', 4); K.line(c, [180, 92], [hook.x, hook.y - 8], '#f4f4f4', 1.5);
+      for (const a of fish) {
+        if (!a.on || Math.abs(a.y - cam - 320) > 420) continue;
+        const [, , col, r] = a.f, d = a.dir;
+        K.poly(c, [[a.x - d * r * .8, a.y], [a.x - d * r * 1.6, a.y - r * .6], [a.x - d * r * 1.6, a.y + r * .6]], col);
+        K.oval(c, a.x, a.y, r, r * .62, col); K.disc(c, a.x + d * r * .45, a.y - r * .12, r * .22, '#fff', 2); K.disc(c, a.x + d * r * .5, a.y - r * .12, r * .1, K.INK, 0);
+        if (a.f[1] >= 60) K.disc(c, a.x + d * r * .5, a.y - r * .9 - 4, 4, '#fff6a8', 2);
+      }
+      for (const j of jelly) { if (j.used) continue; for (let i = -1; i <= 1; i++) K.line(c, [j.x + i * 7, j.y + 4], [j.x + i * 7 + Math.sin(j.p * 3 + i) * 4, j.y + 22], '#f3a6ff', 3); K.oval(c, j.x, j.y, 15, 12, '#d96bef'); K.eyes(c, j.x, j.y - 1, 5, 3.5); }
+      c.beginPath(); c.arc(hook.x, hook.y, 8, -.3, Math.PI + .3); c.lineWidth = 6; c.strokeStyle = K.INK; c.stroke(); c.lineWidth = 3; c.strokeStyle = '#e8ecf5'; c.stroke(); K.disc(c, hook.x, hook.y - 8, 4, '#ff3d7f', 2);
+      c.restore();
+      fx.draw(c, game);
+      game.text(`${score} pièces`, 12, 34, 24, '#ffd23f', 'left'); game.text(`Lancers ${dives}`, 12, 62, 18, '#fff', 'left');
+      if (state === 'down' || state === 'up') { game.text(`${Math.floor(depth)} m`, 180, 100, 30); game.text(`${caught.length}/${capacity()} poissons`, 180, 126, 18, state === 'up' ? '#38e05a' : '#fff'); }
+      if (state === 'ready') { K.box(c, 40, 366, 280, 114, '#12061fcc', 16, 0); game.text('Touche pour lancer', 180, 400, 28); game.text('Descente : évite tout', 180, 436, 19); game.text('Remontée : attrape !', 180, 462, 19, '#38e05a'); }
+    }
+  });
+  window.GAME = { get state() { return { hook, state, caught, score, dives, depth, mode: game.mode }; } };
+  game.start();
+})();
+</script>
+</body>
+</html>

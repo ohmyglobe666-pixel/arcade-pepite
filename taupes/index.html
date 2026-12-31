@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Tape-Monstres</title>
+<meta name="claude:search" content="Jeu mobile de réflexes : tape les monstres qui sortent des trous, épargne les gentils et évite les bombes. Whack game.">
+<meta name="theme-color" content="#12061f">
+<style>
+* { box-sizing: border-box; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #12061f; color: #fff; font-size: 15px; line-height: 1.4; }
+canvas { display: block; width: 100%; height: 100dvh; touch-action: none; }
+[hidden] { display: none !important; }
+button { cursor: pointer; touch-action: manipulation; }
+#buttons { position: fixed; z-index: 2; top: max(8px, env(safe-area-inset-top)); right: 8px; display: flex; gap: 6px; }
+#menu { position: fixed; inset: 0; display: flex; overflow-y: auto; text-align: center; padding: 56px 16px 16px; }
+#card { margin: auto; max-width: 340px; width: 100%; }
+</style>
+<link rel="stylesheet" href="../arcade.css">
+</head>
+<body>
+<canvas id="game" aria-label="Touche les monstres"></canvas>
+<div id="buttons"><button id="sound" aria-label="Son">🔊</button><button id="pause" aria-label="Pause">☰</button></div>
+<div id="menu"><div id="card">
+  <h1 id="title">Tape-Monstres</h1>
+  <p id="result">Tape les monstres qui sortent ! Pas le lapin à auréole, pas les bombes.</p>
+  <p id="stats"></p>
+  <button id="play">Jouer</button>
+</div></div>
+<script src="../commun.js"></script>
+<script src="../kit.js"></script>
+<script>
+(() => {
+  const K = Kit, fx = K.fx();
+  const HOLES = []; for (let r = 0; r < 3; r++) for (let q = 0; q < 3; q++) HOLES.push([70 + q * 110, 250 + r * 130]);
+  let moles, score, lives, combo, time, next, shake, hammer;
+  // m = méchant, or = doré, ami = à ne pas toucher, bombe
+  function spawn() {
+    const free = HOLES.map((_, i) => i).filter(i => !moles[i]);
+    if (!free.length) return;
+    const i = free[Math.random() * free.length | 0], r = Math.random();
+    const kind = time > 6 && r < .14 ? 'ami' : time > 12 && r < .22 ? 'bombe' : r > .94 ? 'or' : 'm';
+    const stay = Math.max(.62, 1.6 - time * .012) * (kind === 'or' ? .7 : 1);
+    moles[i] = { kind, t: 0, stay, hit: 0, hue: [110, 275, 190][Math.random() * 3 | 0] };
+  }
+  function lose(x, y, why) {
+    lives--; combo = 0; shake = .3; game.tone(180, 60, .3, .3, 'sawtooth'); game.buzz(80); fx.say(x, y - 50, why, '#ff6b81');
+    if (lives <= 0) game.end(game.record ? 'Record !' : 'Perdu !', `${score} points`);
+  }
+  function whack(x, y) {
+    hammer = { x, y, t: .15 };
+    const i = HOLES.findIndex(([hx, hy]) => Math.abs(x - hx) < 52 && y > hy - 85 && y < hy + 35), m = moles[i];
+    if (!m || m.hit) { game.tone(120, 90, .06, .1, 'square'); return; }
+    const [hx, hy] = HOLES[i];
+    m.hit = .25;
+    if (m.kind === 'ami') return lose(hx, hy, 'Pas lui !');
+    if (m.kind === 'bombe') { fx.burst(hx, hy - 30, '#ff9d2e', 24, 260); return lose(hx, hy, 'Boum !'); }
+    combo++;
+    const points = (m.kind === 'or' ? 5 : 1) + Math.floor(combo / 10);
+    score += points; game.save(score);
+    fx.burst(hx, hy - 35, m.kind === 'or' ? '#ffd23f' : `hsl(${m.hue} 70% 60%)`, 12);
+    fx.say(hx, hy - 60, `+${points}`, m.kind === 'or' ? '#ffd23f' : '#fff');
+    game.tone(300 + Math.min(combo, 20) * 25, 700 + Math.min(combo, 20) * 30, .09, .2, 'square'); game.buzz(12);
+  }
+  function mole(c, m, x, y) {
+    const up = m.hit ? m.hit / .25 : Math.min(1, m.t * 8, (m.stay - m.t) * 8), h = 62 * Math.max(0, up);
+    c.save(); c.beginPath(); c.rect(x - 60, y - 110, 120, 112); c.clip();
+    const top = y + 8 - h;
+    if (m.kind === 'bombe') {
+      K.disc(c, x, top + 24, 28, '#3a3550'); K.line(c, [x + 14, top], [x + 26, top - 14], '#c9a26b', 5); K.disc(c, x + 27, top - 16, 5 + Math.random() * 3, '#ffb52e', 0); K.eyes(c, x, top + 20, 9, 7);
+    } else if (m.kind === 'ami') {
+      for (const s of [-1, 1]) K.oval(c, x + s * 14, top - 6, 8, 22, '#ffd9e6');
+      K.oval(c, x, top + 30, 30, 34, '#ffd9e6'); K.eyes(c, x, top + 22, 11, 7); K.disc(c, x, top + 36, 4, '#ff5c8a', 0);
+      c.beginPath(); c.ellipse(x, top - 30, 18, 5, 0, 0, K.TAU); c.lineWidth = 4; c.strokeStyle = '#ffd23f'; c.stroke();
+    } else {
+      const fill = m.kind === 'or' ? '#ffd23f' : `hsl(${m.hue} 65% 55%)`;
+      for (const s of [-1, 1]) K.poly(c, [[x + s * 12, top + 8], [x + s * 30, top - 14], [x + s * 27, top + 18]], '#fff3d6');
+      K.oval(c, x, top + 32, 33, 34, fill); K.eyes(c, x, top + 24, 12, 8);
+      for (const s of [-1, 1]) K.line(c, [x + s * 22, top + 11], [x + s * 5, top + 17], K.INK, 4);
+      K.box(c, x - 14, top + 37, 28, 11, K.INK, 5, 0); for (const s of [-9, 3]) K.poly(c, [[x + s, top + 37], [x + s + 6, top + 37], [x + s + 3, top + 44]], '#fff', 0);
+    }
+    if (m.hit) for (let k = 0; k < 3; k++) K.disc(c, x + Math.cos(k * 2.1 + m.hit * 30) * 30, top - 2 + Math.sin(k * 2.1 + m.hit * 30) * 8, 4, '#ffd23f', 2);
+    c.restore();
+  }
+  const game = Arcade({
+    key: 'taupe',
+    reset() { moles = Array(9).fill(null); score = 0; lives = 3; combo = 0; time = 0; next = .5; shake = 0; hammer = null; fx.clear(); },
+    stats: best => `Record : ${best} points`,
+    step(dt) {
+      time += dt; next -= dt; shake = Math.max(0, shake - dt);
+      if (hammer && (hammer.t -= dt) <= 0) hammer = null;
+      if (next <= 0) { spawn(); if (time > 25 && Math.random() < .3) spawn(); next = Math.max(.34, .9 - time * .008); }
+      moles.forEach((m, i) => {
+        if (!m) return;
+        if (m.hit) { if ((m.hit -= dt) <= 0) moles[i] = null; return; }
+        if ((m.t += dt) >= m.stay) { moles[i] = null; if (m.kind === 'm') lose(...HOLES[i], 'Raté !'); }
+      });
+      fx.step(dt);
+    },
+    down: whack,
+    draw(c) {
+      const { x, y, w, h } = game.view;
+      c.fillStyle = '#6ac259'; c.fillRect(-x, -y, w, h);
+      c.fillStyle = '#5fb350'; for (let k = -3; k < 16; k += 2) c.fillRect(-x, k * 64, w, 64);
+      c.save(); if (shake) c.translate(Math.random() * 8 - 4, Math.random() * 8 - 4);
+      HOLES.forEach(([hx, hy], i) => {
+        K.oval(c, hx, hy + 6, 50, 20, '#8a5a34'); K.oval(c, hx, hy, 40, 14, '#2b1a14', 0);
+        if (moles[i]) mole(c, moles[i], hx, hy);
+        c.beginPath(); c.ellipse(hx, hy + 2, 42, 15, 0, 0, Math.PI); c.lineWidth = 9; c.strokeStyle = '#a87047'; c.stroke();
+      });
+      if (hammer) { c.save(); c.translate(hammer.x + 14, hammer.y - 14); c.rotate(-.5 - hammer.t * 4); K.box(c, -4, -4, 10, 44, '#a8733f', 4); K.box(c, -24, -22, 50, 26, '#d9d6e8', 7); c.restore(); }
+      fx.draw(c, game); c.restore();
+      game.text(score, 180, 90, 56);
+      for (let i = 0; i < 3; i++) K.disc(c, 26 + i * 30, 40, 11, i < lives ? '#ff3d7f' : '#00000055');
+      if (combo > 4) game.text(`Série x${combo}`, 180, 128, 24, '#ffd23f');
+    }
+  });
+  window.GAME = { get state() { return { moles, score, lives, mode: game.mode }; }, HOLES, whack };
+  game.start();
+})();
+</script>
+</body>
+</html>

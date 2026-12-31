@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Atelier Coques</title>
+  <meta name="claude:search" content="Application de coloriage pour peindre des coques de téléphone, des écouteurs, un casque, une montre et une manette. Pinceaux, remplissage, stickers, texte, motifs et export en image. Phone case designer and painting app.">
+  <meta name="theme-color" content="#17151f">
+  <link rel="icon" href="../icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="skin.css">
+</head>
+<body>
+  <header>
+    <h1>🎨 <span>Atelier Coques</span></h1>
+    <button id="level" title="Voir les récompenses">
+      <b id="levelName">Niv. 1</b><span class="bar"><i id="xpBar"></i></span><small id="xpText"></small>
+    </button>
+    <div class="actions">
+      <button id="sound" title="Activer ou couper le son" aria-label="Son">🔊</button>
+      <button id="clear" title="Effacer le dessin" aria-label="Effacer le dessin">🗑️</button>
+      <button id="undo" title="Annuler (Ctrl+Z)" aria-label="Annuler">↶</button>
+      <button id="redo" title="Rétablir (Ctrl+Y)" aria-label="Rétablir">↷</button>
+      <button id="mine" title="Mes créations" aria-label="Mes créations">💾</button>
+      <button id="save" class="primary">⬇️ <span>Enregistrer</span></button>
+    </div>
+  </header>
+
+  <nav id="products" aria-label="Objet à décorer"></nav>
+
+  <main>
+    <div id="stage">
+      <label id="modelPicker">📱 <select id="model" aria-label="Modèle de téléphone"></select></label>
+      <button id="preview">🧊 Voir en 3D</button>
+      <canvas id="canvas" width="800" height="1000" aria-label="Zone de dessin"></canvas>
+    </div>
+
+    <aside>
+      <div id="quick">
+        <h2>Outils et couleurs</h2>
+        <div id="tools" class="grid">
+          <button data-tool="brush" class="active">🖌️<small>Pinceau</small></button>
+          <button data-tool="marker">🖍️<small>Feutre</small></button>
+          <button data-tool="spray" data-lock="tool:spray">💨<small>Bombe</small></button>
+          <button data-tool="neon" data-lock="tool:neon">✨<small>Néon</small></button>
+          <button data-tool="stars" data-lock="tool:stars">🌟<small>Étoiles</small></button>
+          <button data-tool="bubbles" data-lock="tool:bubbles">🫧<small>Bulles</small></button>
+          <button data-tool="beads" data-lock="tool:beads">📿<small>Perles</small></button>
+          <button data-tool="fill">🪣<small>Remplir</small></button>
+          <button data-tool="eraser">🧽<small>Gomme</small></button>
+          <button data-tool="sticker">⭐<small>Sticker</small></button>
+          <button data-tool="text">🔤<small>Texte</small></button>
+          <button data-tool="move">✋<small>Déplacer</small></button>
+        </div>
+        <div id="palette"></div>
+      </div>
+
+      <section>
+        <div class="row">
+          <label class="swatch-input">Autre <input type="color" id="color" value="#ff4d6d"></label>
+          <label class="check"><input type="checkbox" id="rainbow"> 🌈 Arc-en-ciel</label>
+        </div>
+        <label>Taille <output id="sizeOut">30</output>
+          <input type="range" id="size" min="4" max="120" value="30">
+        </label>
+        <label>Opacité <output id="opacityOut">100</output> %
+          <input type="range" id="opacity" min="10" max="100" value="100">
+        </label>
+        <label class="check"><input type="checkbox" id="mirror"> 🪞 Symétrie</label>
+      </section>
+
+      <section id="movePanel" hidden>
+        <p class="hint">Touche un objet pour le glisser. ⤡ agrandit et tourne, ✕ supprime.</p>
+        <button id="delete">🗑️ Supprimer l'objet choisi</button>
+      </section>
+
+      <section id="stickerPanel" hidden>
+        <h2>Stickers</h2>
+        <div id="stickers" class="grid"></div>
+      </section>
+
+      <section id="textPanel" hidden>
+        <h2>Texte</h2>
+        <input type="text" id="text" maxlength="24" placeholder="Ton prénom…">
+        <p class="hint">Écris, puis touche l'objet pour poser le texte.</p>
+      </section>
+
+      <section>
+        <h2>Matières</h2>
+        <div id="materials" class="grid"></div>
+      </section>
+
+      <section>
+        <h2>Fond</h2>
+        <div class="row">
+          <label class="swatch-input">Couleur <input type="color" id="base" value="#f4f1ea"></label>
+          <label>Motif
+            <select id="pattern">
+              <option value="none">Aucun</option>
+              <option value="dots">Pois</option>
+              <option value="stripes">Rayures</option>
+              <option value="checker">Damier</option>
+              <option value="hearts">Cœurs</option>
+              <option value="gradient">Dégradé</option>
+              <option value="galaxy">Galaxie</option>
+              <option value="flowers">Fleurs</option>
+              <option value="nuggets">Nuggets</option>
+              <option value="flames">Flammes</option>
+            </select>
+          </label>
+        </div>
+        <label class="file">🖼️ Ajouter une photo<input type="file" id="photo" accept="image/*"></label>
+      </section>
+    </aside>
+  </main>
+
+  <dialog id="rewards">
+    <h2>Récompenses</h2>
+    <p>Gagne de l'XP en peignant, en posant des stickers et en enregistrant tes créations.</p>
+    <ul id="rewardList"></ul>
+    <form method="dialog"><button class="primary">Fermer</button></form>
+  </dialog>
+
+  <dialog id="gallery">
+    <h2>Mes créations</h2>
+    <button id="keep" class="primary">💾 Garder cette création</button>
+    <p id="galleryEmpty">Rien pour l'instant : garde ta première création !</p>
+    <ul id="galleryList"></ul>
+    <form method="dialog"><button>Fermer</button></form>
+  </dialog>
+
+  <dialog id="view3d">
+    <div id="scene3d"><div id="solid"></div></div>
+    <p class="hint">Glisse avec le doigt pour tourner.</p>
+    <form method="dialog"><button class="primary">Fermer</button></form>
+  </dialog>
+
+  <dialog id="gift" aria-labelledby="giftTitle">
+    <p class="gift-face">🎁</p>
+    <h2 id="giftTitle"></h2>
+    <p id="giftList"></p>
+    <button id="giftTry" class="primary">Essayer</button>
+    <form method="dialog"><button>Plus tard</button></form>
+  </dialog>
+
+  <dialog id="ad" aria-labelledby="adTitle">
+    <small>PUBLICITÉ</small>
+    <p class="ad-face">🥰</p>
+    <h2 id="adTitle">Sois gentil avec ton frère</h2>
+    <button id="stopAd" class="primary">Stop pub : 1 nugget 🍗</button>
+  </dialog>
+
+  <div id="toast" role="status"></div>
+
+  <script src="models.js"></script>
+  <script src="products.js"></script>
+  <script src="rewards.js"></script>
+  <script src="sounds.js"></script>
+  <script src="app.js"></script>
+  <script src="studio.js"></script>
+</body>
+</html>

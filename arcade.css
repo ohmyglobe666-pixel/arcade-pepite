@@ -1,0 +1,29 @@
+/* Habillage commun : gros contours, boutons en relief, titres façon borne d'arcade. */
+@import url('https://fonts.googleapis.com/css2?family=Lilita+One&display=swap');
+:root { --ink: #12061f; --sun: #ffcc00; --pop: #ff3d7f; --go: #38e05a; --sky: #22c8ff; }
+html body { font-family: 'Lilita One', 'Arial Rounded MT Bold', 'Arial Black', system-ui, sans-serif; letter-spacing: .02em; }
+body button { font-family: inherit; color: var(--ink); background: #fff; border: 3px solid var(--ink); border-radius: 8px;
+  box-shadow: 0 4px 0 var(--ink); }
+body button:active { transform: translateY(3px); box-shadow: 0 1px 0 var(--ink); }
+body #buttons button, body > #sound { min-width: 44px; min-height: 40px; padding: 4px 8px; }
+body #menu { background: repeating-linear-gradient(-45deg, #2a0b52ee 0 28px, #340f63ee 28px 56px); }
+body #card { background: #fff; color: var(--ink); border: 4px solid var(--ink); border-radius: 14px; box-shadow: 0 10px 0 var(--ink); padding: 0 16px 18px; }
+body #card h1 { margin: 0 -16px 12px; padding: 14px 10px; background: var(--pop); color: #fff; border-bottom: 4px solid var(--ink);
+  border-radius: 9px 9px 0 0; font-weight: 400; font-size: 34px; text-transform: uppercase; line-height: 1.05;
+  text-shadow: 3px 3px 0 var(--ink); }
+body #card #play { display: block; width: 100%; margin: 12px 0; padding: 14px; background: var(--go); font-weight: 400;
+  font-size: 28px; text-transform: uppercase; }
+body #card #again { display: block; margin: 0 auto; background: var(--sun); }
+body #card #stats { font-size: 18px; color: #7a2bd1; }
+body #card #skins button { background: #eee4ff; font-size: 24px; }
+body #card #skins .active { background: var(--sun); }
+body #card #skins .locked { opacity: .45; }
+body #card #hint { color: #6b5a80; }
+/* Téléphone couché : on resserre pour garder le bouton Jouer à l'écran. */
+@media (max-height: 500px) {
+  body #menu { padding-top: 8px; }
+  body #card { max-width: 460px; }
+  body #card h1 { padding: 5px; font-size: 24px; margin-bottom: 4px; }
+  body #card p { margin: 3px 0; }
+  body #card #play { padding: 6px; margin: 6px 0; font-size: 22px; }
+}

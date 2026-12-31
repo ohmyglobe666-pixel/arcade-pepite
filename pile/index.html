@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Tour Infinie</title>
+<meta name="claude:search" content="Jeu mobile : des blocs glissent, touche pour les empiler sans dépasser et monte la tour le plus haut possible. Block stacking game.">
+<meta name="theme-color" content="#12061f">
+<style>
+* { box-sizing: border-box; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #12061f; color: #fff; font-size: 15px; line-height: 1.4; }
+canvas { display: block; width: 100%; height: 100dvh; touch-action: none; }
+[hidden] { display: none !important; }
+button { cursor: pointer; touch-action: manipulation; }
+#buttons { position: fixed; z-index: 2; top: max(8px, env(safe-area-inset-top)); right: 8px; display: flex; gap: 6px; }
+#menu { position: fixed; inset: 0; display: flex; overflow-y: auto; text-align: center; padding: 56px 16px 16px; }
+#card { margin: auto; max-width: 340px; width: 100%; }
+</style>
+<link rel="stylesheet" href="../arcade.css">
+</head>
+<body>
+<canvas id="game" aria-label="Touche pour poser le bloc"></canvas>
+<div id="buttons"><button id="sound" aria-label="Son">🔊</button><button id="pause" aria-label="Pause">☰</button></div>
+<div id="menu"><div id="card">
+  <h1 id="title">Tour Infinie</h1>
+  <p id="result">Touche pour poser le bloc. Ce qui dépasse est coupé !</p>
+  <p id="stats"></p>
+  <button id="play">Jouer</button>
+  
+</div></div>
+<script src="../commun.js"></script>
+<script>
+(() => {
+  const HEIGHT = 34, BASE = 520;
+  let blocks, moving, bits, camera, streak, flash;
+  const color = i => `hsl(${(190 + i * 11) % 360} 85% 58%)`;
+  function next() {
+    const last = blocks.at(-1), dir = blocks.length % 2 ? 1 : -1;
+    moving = { x: dir > 0 ? -last.w / 2 : 360 - last.w / 2, w: last.w, dir, speed: Math.min(430, 170 + blocks.length * 6) };
+  }
+  function drop() {
+    const last = blocks.at(-1), left = Math.max(moving.x, last.x), right = Math.min(moving.x + moving.w, last.x + last.w), level = blocks.length;
+    const y = BASE - level * HEIGHT;
+    if (right - left <= 4) {
+      bits.push({ x: moving.x, y, w: moving.w, vy: 0, color: color(level) });
+      moving = null; game.tone(300, 50, .6, .3, 'sawtooth'); game.buzz(120);
+      return game.end(game.record ? 'Record !' : 'Patatras !', `${level - 1} étages`);
+    }
+    if (Math.abs(moving.x - last.x) < 6) {   // pile poil : la série fait regrossir le bloc
+      streak++; flash = .5;
+      const grow = streak > 2 ? 12 : 0, w = Math.min(220, last.w + grow);
+      blocks.push({ x: last.x - (w - last.w) / 2, w });
+      game.tone(440 * 1.09 ** Math.min(streak, 14), 900 * 1.09 ** Math.min(streak, 14), .15, .25);
+      game.buzz(15);
+    } else {
+      streak = 0;
+      blocks.push({ x: left, w: right - left });
+      bits.push({ x: moving.x < last.x ? moving.x : right, y, w: moving.w - (right - left), vy: 0, color: color(level) });
+      game.tone(220, 110, .12, .25, 'triangle');
+    }
+    game.save(blocks.length - 1);
+    next();
+  }
+  const game = Arcade({
+    key: 'pile',
+    reset() { blocks = [{ x: 70, w: 220 }]; bits = []; camera = 0; streak = 0; flash = 0; next(); },
+    stats: best => `Record : ${best} étages`,
+    step(dt) {
+      if (!moving) return;
+      moving.x += moving.dir * moving.speed * dt;
+      if (moving.x + moving.w / 2 > 360) moving.dir = -1;
+      if (moving.x + moving.w / 2 < 0) moving.dir = 1;
+      camera += (Math.max(0, blocks.length * HEIGHT - 260) - camera) * Math.min(1, dt * 6);
+      bits.forEach(b => { b.vy += 1400 * dt; b.y += b.vy * dt; });
+      bits = bits.filter(b => b.y + camera < 900);
+      flash = Math.max(0, flash - dt);
+    },
+    down() { drop(); },
+    press(code) { if (code === 'Space') drop(); },
+    draw(c) {
+      const { x, y, w, h } = game.view, sky = c.createLinearGradient(0, -y, 0, h - y), up = Math.min(1, blocks.length / 60);
+      sky.addColorStop(0, `hsl(${260 - up * 30} 60% ${30 - up * 24}%)`); sky.addColorStop(1, `hsl(${320 - up * 60} 60% ${55 - up * 40}%)`);
+      c.fillStyle = sky; c.fillRect(-x, -y, w, h);
+      const box = (bx, by, bw, fill) => {
+        c.fillStyle = fill; c.strokeStyle = '#12061f'; c.lineWidth = 3;
+        c.fillRect(bx, by, bw, HEIGHT); c.strokeRect(bx, by, bw, HEIGHT);
+        c.fillStyle = '#ffffff40'; c.fillRect(bx + 2, by + 2, Math.max(0, bw - 4), 7);
+      };
+      blocks.forEach((b, i) => { const by = BASE - i * HEIGHT + camera; if (by < 700 + y) box(b.x, by, b.w, color(i)); });
+      c.fillStyle = '#12061f'; c.fillRect(blocks[0].x, BASE + HEIGHT + camera, blocks[0].w, 400);
+      bits.forEach(b => box(b.x, b.y + camera, b.w, b.color));
+      if (moving) box(moving.x, BASE - blocks.length * HEIGHT + camera, moving.w, color(blocks.length));
+      game.text(blocks.length - 1, 180, 90, 62);
+      if (flash) game.text(streak > 1 ? `PARFAIT x${streak} !` : 'PARFAIT !', 180, 140, 30, '#ffcc00');
+    }
+  });
+  window.PILE = { get state() { return { blocks, moving, mode: game.mode }; }, drop };
+  game.start();
+})();
+</script>
+</body>
+</html>

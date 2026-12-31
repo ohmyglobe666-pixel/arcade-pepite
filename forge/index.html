@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Forge des Mondes</title>
+<meta name="claude:search" content="RPG de forge sur téléphone : frappe l'enclume, collectionne des équipements de dix ères, combats les ennemis et les boss. Idle forge RPG loot collection game.">
+<meta name="theme-color" content="#171327">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+  <header>
+    <div class="title"><button id="quit" hidden>‹ Quitter</button><b id="stage"></b></div>
+    <div id="wallet"></div>
+  </header>
+  <section id="arena"><canvas id="scene" aria-label="Ton héros combat tout seul"></canvas><div id="dots"></div><div id="toast" role="status"></div></section>
+  <div id="home">
+    <div id="stats"></div>
+    <div id="gear"></div>
+    <button id="forge" aria-label="Forger un équipement"><canvas id="anvil"></canvas><b id="hammers"></b></button>
+    <footer>
+      <button id="upgrade"></button>
+      <button id="info" aria-label="Catalogue de la forge et probabilités">i</button>
+      <button id="auto"></button>
+      <button id="batch" aria-label="Nombre d’objets par frappe">×1</button>
+      <button id="filters" aria-label="Filtres de la forge automatique"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M3 4h18l-7 8v7l-4 2v-9z" fill="#c9d2e6" stroke="#14101f" stroke-width="1.8" stroke-linejoin="round"/></svg></button>
+    </footer>
+  </div>
+  <div id="panel" hidden></div>
+  <nav id="nav">
+    <button data-view="heros"><i></i>Héros</button>
+    <button data-view="sac"><i></i>Sac</button>
+    <button data-view="forge"><i></i>Forge</button>
+    <button data-view="pouvoirs"><i></i>Pouvoirs</button>
+    <button data-view="modes"><i></i>Modes</button>
+    <button data-view="progres"><i></i>Progrès</button>
+    <button data-view="plus"><i></i>Plus</button>
+  </nav>
+</main>
+<div id="modal" hidden><div id="sheet"></div></div>
+<script src="donnees.js"></script>
+<script src="progres.js"></script>
+<script src="jeu.js"></script>
+<script src="art.js"></script>
+<script src="scene.js"></script>
+<script src="familiers.js"></script>
+<script src="menus.js"></script>
+<script src="catalogue.js"></script>
+<script src="ecrans.js"></script>
+</body>
+</html>

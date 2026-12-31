@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Grappin</title>
+<meta name="claude:search" content="Jeu mobile d’adresse : balance-toi au grappin au-dessus du vide en fuyant la nuit. Grappling hook swing game.">
+<meta name="theme-color" content="#12061f">
+<style>
+* { box-sizing: border-box; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #12061f; color: #fff; font-size: 15px; line-height: 1.4; }
+canvas { display: block; width: 100%; height: 100dvh; touch-action: none; }
+[hidden] { display: none !important; }
+button { cursor: pointer; touch-action: manipulation; }
+#buttons { position: fixed; z-index: 2; top: max(8px, env(safe-area-inset-top)); right: 8px; display: flex; gap: 6px; }
+#menu { position: fixed; inset: 0; display: flex; overflow-y: auto; text-align: center; padding: 56px 16px 16px; }
+#card { margin: auto; max-width: 340px; width: 100%; }
+</style>
+<link rel="stylesheet" href="../arcade.css">
+</head>
+<body>
+<canvas id="game" aria-label="Reste appuyé pour t’accrocher"></canvas>
+<div id="buttons"><button id="sound" aria-label="Son">🔊</button><button id="pause" aria-label="Pause">☰</button></div>
+<div id="menu"><div id="card">
+  <h1 id="title">Grappin</h1>
+  <p id="result">Reste appuyé pour t’accrocher, lâche pour t’envoler. La nuit te poursuit !</p>
+  <p id="stats"></p>
+  <button id="play">Jouer</button>
+</div></div>
+<script src="../commun.js"></script>
+<script src="../kit.js"></script>
+<script>
+(() => {
+  const K = Kit, fx = K.fx();
+  const G = 1150;
+  let p, anchors, spikes, rope, held, started, dist, wall, edge, time, trail;
+  function build(upTo) {
+    while (edge < upTo) {
+      const m = edge / 20, hard = Math.min(1, m / 600);
+      edge += 135 + hard * 55 + Math.random() * 45;
+      const a = { x: edge, y: 90 + Math.random() * 170, base: 0, move: 0, break: 0, life: 0 };
+      a.base = a.y;
+      if (m > 60 && Math.random() < .12 + hard * .18) a.break = 1;
+      else if (m > 140 && Math.random() < .1 + hard * .2) a.move = 30 + Math.random() * 40;
+      anchors.push(a);
+      if (m > 100 && Math.random() < .12 + hard * .3) spikes.push({ x: edge + 70, y: 330 + Math.random() * 190, r: 17, p: Math.random() * 6, move: m > 260 ? 45 : 0 });
+    }
+  }
+  function grab() {
+    held = true; started = true;
+    let best = null, score = 1e9;
+    for (const a of anchors) {
+      if (a.gone || a.x < p.x - 50 || a.y > p.y - 25 || Math.hypot(a.x - p.x, a.y - p.y) > 340) continue;
+      const s = Math.abs(a.x - p.x - 100) + Math.abs(p.y - a.y - 150) * .5;
+      if (s < score) { score = s; best = a; }
+    }
+    if (!best) { game.tone(150, 100, .08, .15, 'square'); return; }
+    rope = { a: best, len: Math.min(260, Math.hypot(best.x - p.x, best.y - p.y)) };
+    game.tone(500, 900, .1, .18, 'square'); game.buzz(10);
+  }
+  function let_go() {
+    held = false;
+    if (!rope) return;
+    rope = null; if (p.vx > 0) { p.vx *= 1.08; p.vy -= 90; }
+    game.tone(400, 700, .12, .12);
+  }
+  function die(why) { fx.burst(p.x, p.y, '#ffd23f', 30, 250); game.tone(400, 60, .6, .3, 'sawtooth'); game.buzz(150); game.end(game.record ? 'Record !' : why, `${dist} m`); }
+  const game = Arcade({
+    key: 'grappin',
+    reset() { p = { x: 60, y: 300, vx: 0, vy: 0 }; anchors = [{ x: 170, y: 130, base: 130, move: 0, break: 0, life: 0 }]; spikes = []; rope = null; held = false; started = false; dist = 0; wall = -320; edge = 170; time = 0; trail = []; fx.clear(); build(900); },
+    stats: best => `Record : ${best} m`,
+    step(dt) {
+      time += dt; fx.step(dt);
+      for (const a of anchors) if (a.move) a.y = a.base + Math.sin(time * 2 + a.x) * a.move;
+      for (const s of spikes) s.cy = s.y + Math.sin(time * 2.4 + s.p) * s.move;
+      if (!started) return;
+      p.vy += G * dt;
+      if (rope) {
+        const a = rope.a;
+        if (a.break && (a.life += dt) > .75) { a.gone = true; rope = null; fx.burst(a.x, a.y, '#ff6b5a', 12); game.tone(200, 80, .2, .25, 'sawtooth'); }
+        else {
+          rope.len = Math.max(70, rope.len - 55 * dt);
+          let dx = p.x - a.x, dy = p.y - a.y, d = Math.hypot(dx, dy) || 1;
+          // petit élan vers l'avant, dans le sens du balancement
+          let tx = -dy / d, ty = dx / d; if (tx < 0) { tx = -tx; ty = -ty; }
+          p.vx += tx * 420 * dt; p.vy += ty * 420 * dt;
+          if (d > rope.len) {
+            dx /= d; dy /= d; const out = p.vx * dx + p.vy * dy;
+            if (out > 0) { p.vx -= dx * out; p.vy -= dy * out; }
+            p.x = a.x + dx * rope.len; p.y = a.y + dy * rope.len;
+          }
+        }
+      }
+      const speed = Math.hypot(p.vx, p.vy); if (speed > 900) { p.vx *= 900 / speed; p.vy *= 900 / speed; }
+      p.x += p.vx * dt; p.y += p.vy * dt;
+      if (p.y < 20) { p.y = 20; p.vy = Math.abs(p.vy) * .3; }
+      dist = Math.max(dist, Math.floor((p.x - 60) / 20)); game.save(dist);
+      wall += Math.min(250, 75 + dist * .35) * dt; wall = Math.max(wall, p.x - 560);
+      build(p.x + 700); anchors = anchors.filter(a => a.x > p.x - 500); spikes = spikes.filter(s => s.x > p.x - 500);
+      trail.push([p.x, p.y]); if (trail.length > 22) trail.shift();
+      if (p.y > 680) return die('Dans le vide !');
+      if (p.x < wall + 14) return die('Avalé par la nuit !');
+      if (spikes.some(s => Math.hypot(s.x - p.x, s.cy - p.y) < s.r + 10)) return die('Piqué !');
+    },
+    down() { grab(); }, up() { let_go(); },
+    press(code) { if (code === 'Space' && !held) grab(); }, release(code) { if (code === 'Space') let_go(); },
+    draw(c) {
+      const { x, y, w, h } = game.view, cam = p.x - 110, sky = c.createLinearGradient(0, -y, 0, h - y);
+      sky.addColorStop(0, '#171447'); sky.addColorStop(.7, '#5a2a7a'); sky.addColorStop(1, '#0a0618');
+      c.fillStyle = sky; c.fillRect(-x, -y, w, h);
+      c.fillStyle = '#ffffff99'; for (let i = 0; i < 40; i++) c.fillRect(((i * 97 - cam * .1) % 440 + 440) % 440 - 40, (i * 53) % 320, 2, 2);
+      for (const [par, col, base] of [[.25, '#2b1b52', 470], [.5, '#1d1140', 560]]) { c.fillStyle = col; const off = cam * par; for (let i = Math.floor((off - x - 100) / 90); i * 90 - off < w - x + 90; i++) { const px = i * 90 - off, top = base - 70 - ((i * 37) % 80 + 80) % 80; c.beginPath(); c.moveTo(px - 60, h); c.lineTo(px, top); c.lineTo(px + 60, h); c.fill(); } }
+      c.save(); c.translate(-cam, 0);
+      trail.forEach(([tx, ty], i) => { c.globalAlpha = i / trail.length * .5; K.disc(c, tx, ty, 3 + i * .3, '#4fd8ff', 0); }); c.globalAlpha = 1;
+      for (const a of anchors) {
+        if (a.gone) continue;
+        const shake = a.break && a.life ? Math.sin(time * 70) * 3 : 0;
+        K.disc(c, a.x + shake, a.y, 13, a.break ? '#ff6b5a' : a.move ? '#4fd8ff' : '#ffd23f'); K.disc(c, a.x + shake, a.y, 5, K.INK, 0);
+        if (a.break) K.line(c, [a.x - 8 + shake, a.y - 8], [a.x + 3 + shake, a.y + 9], K.INK, 2);
+      }
+      for (const s of spikes) { const pts = []; for (let i = 0; i < 16; i++) { const a = i / 16 * K.TAU + time * 2, r = i % 2 ? s.r * .65 : s.r * 1.25; pts.push([s.x + Math.cos(a) * r, (s.cy ?? s.y) + Math.sin(a) * r]); } K.poly(c, pts, '#d9d6e8'); K.disc(c, s.x, s.cy ?? s.y, 6, '#ef3e5c'); }
+      if (rope) K.line(c, [rope.a.x, rope.a.y], [p.x, p.y], '#fff', 2.5);
+      c.save(); c.translate(p.x, p.y); c.rotate(Math.max(-.5, Math.min(.6, p.vx / 1400)));
+      K.poly(c, [[-6, -6], [-28 - Math.min(14, p.vx / 40), -2 + Math.sin(time * 18) * 4], [-8, 8]], '#ef3e5c', 2);
+      K.disc(c, 0, 0, 14, '#4fd8ff'); K.box(c, -8, -8, 20, 9, '#fff', 4, 2); K.disc(c, 4, -4, 2.5, K.INK, 0); K.disc(c, -3, -4, 2.5, K.INK, 0); c.restore();
+      const g = c.createLinearGradient(wall - 260, 0, wall + 20, 0); g.addColorStop(0, '#000'); g.addColorStop(.85, '#12002ae6'); g.addColorStop(1, '#12002a00');
+      c.fillStyle = g; c.fillRect(wall - 900, -y, 920, h);
+      for (let i = 0; i < 4; i++) K.eyes(c, wall - 30 - (i % 2) * 34, 110 + i * 150 + Math.sin(time * 3 + i) * 12, 9, 5, 1);
+      fx.draw(c, game); c.restore();
+      game.text(`${dist} m`, 180, 70, 44);
+      if (!started) { game.text('Reste appuyé pour t’accrocher', 180, 430, 20); game.text('Lâche pour t’envoler', 180, 460, 20, '#ffd23f'); }
+    }
+  });
+  window.GAME = { get state() { return { p, rope, dist, started, anchors, mode: game.mode }; }, grab, let_go };
+  game.start();
+})();
+</script>
+</body>
+</html>

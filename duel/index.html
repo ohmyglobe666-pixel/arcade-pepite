@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Duel</title>
+<meta name="claude:search" content="Jeu mobile à deux sur le même téléphone : mini épreuves de réflexes et de calcul. Two player reflex game.">
+<meta name="theme-color" content="#12061f">
+<style>
+* { box-sizing: border-box; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #12061f; color: #fff; font-size: 15px; line-height: 1.4; }
+canvas { display: block; width: 100%; height: 100dvh; touch-action: none; }
+[hidden] { display: none !important; }
+button { cursor: pointer; touch-action: manipulation; }
+#buttons { position: fixed; z-index: 2; top: max(8px, env(safe-area-inset-top)); right: 8px; display: flex; gap: 6px; }
+#menu { position: fixed; inset: 0; display: flex; overflow-y: auto; text-align: center; padding: 56px 16px 16px; }
+#card { margin: auto; max-width: 340px; width: 100%; }
+</style>
+<link rel="stylesheet" href="../arcade.css">
+</head>
+<body>
+<canvas id="game" aria-label="Chaque joueur touche sa moitié"></canvas>
+<div id="buttons"><button id="sound" aria-label="Son">🔊</button><button id="pause" aria-label="Pause">☰</button></div>
+<div id="menu"><div id="card">
+  <h1 id="title">Duel</h1>
+  <p id="result">Posez le téléphone entre vous. Chacun sa moitié, premier à 5 points.</p>
+  <p id="stats"></p>
+  <button id="play">Jouer</button>
+</div></div>
+<script src="../commun.js"></script>
+<script src="../kit.js"></script>
+<script>
+(() => {
+  const K = Kit, fx = K.fx();
+  const COL = ['#2f7bff', '#ff4d5e'], NAME = ['Bleu', 'Rouge'];   // 0 en bas, 1 en haut
+  const SHAPES = ['rond', 'carré', 'triangle', 'étoile'];
+  let score, round, state, wait, data, winner, note, last, time;
+  const rnd = n => Math.random() * n | 0;
+  function prepare() {
+    let kind; do kind = ['feu', 'paire', 'calcul', 'course'][rnd(4)]; while (kind === last);
+    last = kind; round = kind; state = 'intro'; wait = 2; data = {}; note = '';
+  }
+  function begin() {
+    state = 'play';
+    if (round === 'feu') data = { go: 1.5 + Math.random() * 3.5, green: false };
+    if (round === 'paire') { data = { t: 0 }; deal(); }
+    if (round === 'calcul') { const a = 2 + rnd(8), b = 2 + rnd(8), good = a + b; const list = [good, good + 1 + rnd(3), good - 1 - rnd(3)].sort(() => Math.random() - .5); data = { q: `${a} + ${b}`, list, good, locked: [0, 0] }; }
+    if (round === 'course') data = { pos: 0 };
+  }
+  function deal() { const same = Math.random() < .3, a = rnd(4), b = same ? a : (a + 1 + rnd(3)) % 4; data.a = a; data.b = b; data.ca = rnd(4); data.cb = rnd(4); data.t = 1.1; }
+  function point(who, why) {
+    score[who]++; winner = who; note = why; state = 'result'; wait = 1.7;
+    game.tone(500, 1300, .3, .25); game.buzz(40); fx.burst(180, who ? 160 : 480, COL[who], 30, 260);
+  }
+  function press(x, y) {
+    if (state !== 'play') return;
+    const who = y < 320 ? 1 : 0;
+    // coordonnées vues par le joueur (la moitié du haut est retournée)
+    const px = who ? 360 - x : x, py = who ? 640 - y : y;
+    if (round === 'feu') point(data.green ? who : 1 - who, data.green ? `${NAME[who]} le plus rapide` : `${NAME[who]} trop tôt`);
+    else if (round === 'paire') point(data.a === data.b ? who : 1 - who, data.a === data.b ? `${NAME[who]} a vu la paire` : `${NAME[who]} s’est trompé`);
+    else if (round === 'calcul') {
+      if (data.locked[who] || py < 470 || py > 560) return;
+      const i = Math.floor((px - 15) / 110); if (i < 0 || i > 2) return;
+      if (data.list[i] === data.good) point(who, `${data.q} = ${data.good}`);
+      else { data.locked[who] = 1.5; game.tone(180, 90, .2, .2, 'sawtooth'); }
+    } else { data.pos += who ? -1 : 1; game.tone(300 + Math.abs(data.pos) * 20, 400 + Math.abs(data.pos) * 20, .05, .12, 'square'); if (Math.abs(data.pos) >= 12) point(who, `${NAME[who]} a poussé jusqu’au bout`); }
+  }
+  const canvas = document.getElementById('game');
+  function shape(c, i, x, y, r, color) {
+    if (i === 0) return K.disc(c, x, y, r, color, 4);
+    if (i === 1) return K.box(c, x - r * .9, y - r * .9, r * 1.8, r * 1.8, color, 6, 4);
+    const n = i === 2 ? 3 : 10, pts = [];
+    for (let k = 0; k < n; k++) { const a = -Math.PI / 2 + k / n * K.TAU, q = i === 3 && k % 2 ? r * .5 : r * 1.15; pts.push([x + Math.cos(a) * q, y + Math.sin(a) * q]); }
+    K.poly(c, pts, color, 4);
+  }
+  function half(c, who) {
+    game.text(NAME[who], 60, 366, 24, '#fff');
+    for (let i = 0; i < 5; i++) K.disc(c, 190 + i * 34, 358, 11, i < score[who] ? '#ffd23f' : '#00000055');
+    if (state === 'intro') {
+      const [title, text] = { feu: ['FEU VERT', 'Touche quand ça devient vert'], paire: ['LA PAIRE', 'Touche si les 2 formes sont pareilles'], calcul: ['CALCUL', 'Touche la bonne réponse'], course: ['BRAS DE FER', 'Tape le plus vite possible !'] }[round];
+      game.text(title, 180, 440, 42, '#ffd23f'); game.text(text, 180, 480, 18);
+    } else if (state === 'result') {
+      game.text(winner === who ? 'Point !' : 'Raté', 180, 440, 46, winner === who ? '#38e05a' : '#ffd0d6'); game.text(note, 180, 482, 19);
+    } else if (round === 'feu') game.text(data.green ? 'MAINTENANT !' : 'Attends…', 180, 460, 40);
+    else if (round === 'paire') { const tint = ['#ffd23f', '#38e05a', '#fff', '#c77dff']; shape(c, data.a, 105, 450, 48, tint[data.ca]); shape(c, data.b, 255, 450, 48, tint[data.cb]); }
+    else if (round === 'calcul') {
+      game.text(data.q, 180, 430, 54);
+      data.list.forEach((v, i) => { K.box(c, 20 + i * 110, 474, 100, 80, data.locked[who] ? '#77718f' : '#fff', 14); game.text(v, 70 + i * 110, 528, 36); });
+    } else game.text('TAPE !', 180, 470, 56);
+  }
+  const game = Arcade({
+    key: 'duel',
+    reset() { score = [0, 0]; last = ''; time = 0; fx.clear(); prepare(); },
+    stats: () => 'À deux sur le même téléphone · premier à 5',
+    step(dt) {
+      time += dt; fx.step(dt);
+      if (state === 'intro') { if ((wait -= dt) <= 0) begin(); }
+      else if (state === 'result') {
+        if ((wait -= dt) <= 0) { if (score[winner] >= 5) game.end(`${NAME[winner]} gagne !`, `${score[0]} à ${score[1]}`, 'Revanche'); else prepare(); }
+      } else if (round === 'feu') { if (!data.green && (data.go -= dt) <= 0) { data.green = true; game.tone(900, 900, .2, .3); } }
+      else if (round === 'paire') { if ((data.t -= dt) <= 0) deal(); }
+      else if (round === 'calcul') for (const i of [0, 1]) data.locked[i] = Math.max(0, data.locked[i] - dt);
+    },
+    draw(c) {
+      const { x, y, w, h } = game.view, push = state !== 'intro' && round === 'course' ? data.pos * 22 : 0, mid = 320 - push;
+      const green = state === 'play' && round === 'feu' && data.green;
+      c.fillStyle = green ? '#22a447' : COL[1]; c.fillRect(-x, -y, w, mid + y);
+      c.fillStyle = green ? '#27bd52' : COL[0]; c.fillRect(-x, mid, w, h - y - mid);
+      c.fillStyle = K.INK; c.fillRect(-x, mid - 4, w, 8);
+      half(c, 0); c.save(); c.translate(360, 640); c.rotate(Math.PI); half(c, 1); c.restore();
+      fx.draw(c, game);
+    }
+  });
+  // deux doigts à la fois : on écoute chaque contact directement
+  canvas.addEventListener('pointerdown', e => {
+    if (game.mode !== 'run') return;
+    const r = canvas.getBoundingClientRect(), k = canvas.width / r.width / game.view.scale;
+    press((e.clientX - r.left) * k - game.view.x, (e.clientY - r.top) * k - game.view.y);
+  });
+  window.GAME = { get state() { return { score, round, state, data, mode: game.mode }; }, press };
+  game.start();
+})();
+</script>
+</body>
+</html>
