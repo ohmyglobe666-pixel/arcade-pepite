@@ -119,7 +119,7 @@
   }
   function die(f) {
     f.dead = true; kills++; game.save(kills); MAGIE.killed(f);
-    if (f.K.boss) { bosses++; if (f.kind === 'colosse' && colosseAt === null) colosseAt = clock; }
+    if (f.K.boss) { bosses++; if (f.kind === 'colosse' && colosseAt === null) colosseAt = clock; (hero.bossLog ||= []).push([f.kind, Math.round(clock), arena?.boss === f ? Math.round(arena.t) : 0]); }
     const K = f.K;
     if (corpses.length > 30) corpses.shift();
     corpses.push({ kind: f.kind, x: f.x, y: f.y, r: f.r, flip: f.dx2 < 0, t: 0, max: K.boss ? 1.1 : .5 });
@@ -450,9 +450,23 @@
     if (k.title) { offer(k.title); if (k.list) choice.list = k.list; }
   }
 
+  /* ---------- Historique : les dernières parties et les records de boss ---------- */
+  function history() {
+    let h = null; try { h = JSON.parse(game.read('historique', 'null')); } catch {}
+    return { runs: h?.runs || [], boss: h?.boss || {} };
+  }
+  function remember() {
+    if (clock < 20) return;   // un départ abandonné tout de suite ne compte pas
+    const h = history(), levels = o => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, v?.lv ?? v]));
+    h.runs.unshift({ d: new Date().toLocaleDateString('fr-CA'), t: Math.round(clock), k: kills, n: level, a: { ...levels(hero.weapons), ...hero.magic }, p: { ...hero.powers }, f: Object.keys(hero.fused), b: hero.bossLog || [] });
+    h.runs.length = Math.min(h.runs.length, 10);
+    for (const [kind, , time] of hero.bossLog || []) if (time && !(h.boss[kind] <= time)) h.boss[kind] = time;
+    game.write('historique', JSON.stringify(h));
+  }
+
   // Fin de partie (mort ou abandon) : les gains sont versés au camp.
   function finish() {
-    forget();
+    remember(); forget();
     const earned = Math.round((coins + Math.floor(clock / 10)) * me.coins);
     META.finish({ earned, kills, level, seconds: clock, bosses, colosseAt, time: clockText() });
     game.end(game.record ? 'Record !' : 'Fin de partie', `Tu as tenu ${clockText()} · ${kills} zombies · +${earned} pièces`);
@@ -939,6 +953,6 @@
   const keepNow = () => { if (game.mode === 'run' || game.mode === 'pause') keepRun(); };
   addEventListener('pagehide', keepNow);
   document.addEventListener('visibilitychange', () => { if (document.hidden) keepNow(); });
-  window.SURVIE = { finish, describe, baseKeys, actives, passives, cards, WEAPONS, POWERS, get counts() { return { shots: shots.length, flames: flames.length, corpses: corpses.length, ...SORTS.counts }; }, give: (type, key, n = 1) => { for (let i = 0; i < n; i++) apply({ type, key }); }, get state() { return { hero, foes, shots, gems, items, kills, level, clock, choice, coins, arena, banner, mode: game.mode }; }, pick, keys: () => keys, step: dt => rules.step(dt) };
+  window.SURVIE = { history, bossName: k => KINDS[k]?.name || k, finish, describe, baseKeys, actives, passives, cards, WEAPONS, POWERS, get counts() { return { shots: shots.length, flames: flames.length, corpses: corpses.length, ...SORTS.counts }; }, give: (type, key, n = 1) => { for (let i = 0; i < n; i++) apply({ type, key }); }, get state() { return { hero, foes, shots, gems, items, kills, level, clock, choice, coins, arena, banner, mode: game.mode }; }, pick, keys: () => keys, step: dt => rules.step(dt) };
   game.start();
 })();

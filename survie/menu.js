@@ -130,7 +130,8 @@ window.META = (() => {
       el('div', 'frame', scene(hero()), txt('span', 'MODE • INFINI', 'badge'), btn('swap', () => go('combat', 'heros'), 'Changer de héros')),
       el('div', 'box center', txt('h2', 'Boulevard 13'), txt('p', 'Survis aussi longtemps que possible.'), txt('p', `Record   ${game.best} zombies`, 'gold')),
       btn('box line', () => go('combat', 'armurerie'), icon(data.arme, 44), el('div', 'grow', txt('h3', 'Armurerie'), txt('p', `Arme : ${ARMES.LIST[data.arme].name}`, 'gold')), txt('b', '›')),
-      btn('ghost', () => go('combat', 'grimoire'), 'Grimoire des fusions  ›')
+      btn('ghost', () => go('combat', 'grimoire'), 'Grimoire des fusions  ›'),
+      btn('ghost', () => go('combat', 'parties'), 'Mes parties et records  ›')
     ], 'JOUER ▶'],
     armurerie: () => ['Armurerie', [
       txt('p', 'Ton arme principale occupe la première place active.', 'center soft'),
@@ -155,6 +156,20 @@ window.META = (() => {
           if (!mine) { if (data.coins < h.price) return; data.coins -= h.price; data.owned.push(h.id); }
           data.hero = h.id; game.tone(500, 900, .12, .2); save(); go('combat');
         }, mine ? `CHOISIR ${h.name.toUpperCase()}` : `DÉBLOQUER · ${h.price} PIÈCES`),
+        btn('ghost', () => go('combat'), '‹ Retour')
+      ]];
+    },
+    parties: () => {
+      const { runs, boss } = SURVIE.history(), time = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+      const max = key => Math.max(0, ...runs.map(r => r[key]));
+      const chips = run => el('div', 'slots', ...Object.entries({ ...run.a, ...run.p }).map(([k, n]) => el('span', 'cell', icon(k, 28), txt('small', String(n)))));
+      return ['Mes parties', [
+        el('div', 'box center', txt('h3', 'RECORDS', 'gold'), txt('p', `Temps ${time(max('t'))}  ·  ${Math.max(game.best, max('k'))} zombies  ·  niveau ${max('n')}`),
+          ...Object.entries(boss).map(([k, s]) => txt('p', `${SURVIE.bossName(k)} : tué en ${time(s)}`, 'soft'))),
+        runs.length ? null : txt('p', 'Termine une partie pour la voir ici.', 'center soft'),
+        ...runs.map(r => el('div', 'box', txt('h3', `${time(r.t)}  ·  ${r.k} zombies  ·  niv. ${r.n}`), txt('p', r.d.split('-').reverse().join('/'), 'soft'), chips(r),
+          r.f.length ? txt('p', `Fusions : ${r.f.map(f => MAGIE.FUSIONS[f]?.name || f).join(', ')}`, 'gold') : null,
+          ...r.b.map(([k, at, s]) => txt('p', `${SURVIE.bossName(k)} à ${time(at)}${s ? `, tué en ${time(s)}` : ''}`, 'soft')))),
         btn('ghost', () => go('combat'), '‹ Retour')
       ]];
     },

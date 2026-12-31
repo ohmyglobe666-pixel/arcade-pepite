@@ -17,9 +17,21 @@
   let busy = false, checked = '', refused = '', sent = '', asking = false;
   const say = text => { C.online.status = text; const line = document.querySelector('.classement .nuage'); if (line) line.textContent = text; };
 
+  // Les dernières parties de Survie Zombie voyagent avec les scores, en texte court (2000 caractères au plus).
+  function scores() {
+    const out = { ...C.me().s };
+    let h; try { h = JSON.parse(get('zombie-historique')); } catch {}
+    if (!h?.runs) return out;
+    const list = o => Object.entries(o).map(([k, n]) => k + n).join(' ');
+    out.parties = h.runs.map(r => [r.d, r.t, r.k, r.n, list(r.a), list(r.p), r.f.join(' '), r.b.map(b => b.join('@')).join(' ')].join('|'));
+    out.boss = Object.entries(h.boss || {}).map(([k, t]) => k + ':' + t).join(' ');
+    while (out.parties.length && JSON.stringify(out).length > 1600) out.parties.pop();
+    return out;
+  }
+
   async function push(pseudo, code, who, blob) {
     const v = Math.random().toString(36).slice(2, 10);
-    const answer = await rpc('enregistrer', { p_pseudo: pseudo, p_code: code, p_sauvegarde: v + '|' + blob, p_scores: C.me().s });
+    const answer = await rpc('enregistrer', { p_pseudo: pseudo, p_code: code, p_sauvegarde: v + '|' + blob, p_scores: scores() });
     if (answer === 'ok') { remember(who, v); sent = blob; checked = who; say(`Sauvegardé en ligne à ${new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}.`); }
     else if (answer === 'mauvais_code') { refused = who; say('Ce pseudo est déjà pris par quelqu’un d’autre. Choisis-en un autre pour sauvegarder en ligne.'); }
     else say(answer === 'bloque' ? 'Trop de codes faux : réessaie dans une heure.' : 'La sauvegarde en ligne a été refusée.');

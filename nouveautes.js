@@ -1,6 +1,10 @@
 // Notes de mise à jour. À CHAQUE changement du jeu : ajouter une entrée EN HAUT de la liste (numéro + 1).
 (() => {
   const NOTES = [
+    [2, 'Mise à jour : mes parties', [
+      'Survie Zombie : « Mes parties et records » garde tes 10 dernières parties, tes compétences et le temps mis pour tuer chaque boss.',
+      'Sur le site, les dernières parties sont envoyées avec les scores (visibles par les joueurs) pour équilibrer le jeu.'
+    ]],
     [1, 'Mise à jour du 1er janvier', [
       'Sauvegarde en ligne : ta partie te suit d’un téléphone à l’autre avec ton pseudo et ton code.',
       'Classement commun à tous les joueurs.',
