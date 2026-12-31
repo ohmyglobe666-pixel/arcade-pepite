@@ -227,15 +227,16 @@ window.META = (() => {
   let picked = null;
   function weaponsInPlay() {
     if (!run) return [];
-    const row = (title, keys) => el('div', 'box', txt('h3', `${title}  ${keys.length}/8`, 'gold'), el('div', 'slots',
-      ...Array.from({ length: 8 }, (_, i) => {
+    const row = (title, keys, size = 8) => el('div', 'box', txt('h3', size < 8 ? title : `${title}  ${keys.length}/8`, 'gold'), el('div', 'slots',
+      ...Array.from({ length: size }, (_, i) => {
         if (!keys[i]) return el('span', 'cell empty');
         const d = SURVIE.describe(keys[i], run);
         return btn('cell' + (d.special ? ' special' : '') + (picked === d.key ? ' on' : ''), () => { picked = picked === d.key ? null : d.key; render(); }, icon(d.key, 32), txt('small', '★'.repeat(d.level)));
       })));
     const d = picked && SURVIE.describe(picked, run);
-    const goals = Object.entries(run.weapons).filter(([k, w]) => !w.evo && SURVIE.actives(run.weapons, run.magic, run.fused).includes(k)).map(([k, w]) => { const info = SURVIE.WEAPONS[k]; return txt('p', `${info.evo[0]} : ${info.name} ${w.lv}/5 ${run.powers[info.with] ? '+ ' + SURVIE.POWERS[info.with].name + ' (acquis)' : '+ ' + SURVIE.POWERS[info.with].name}`, 'soft'); });
-    return [row('ACTIVES', SURVIE.actives(run.weapons, run.magic, run.fused)), row('PASSIVES', SURVIE.passives(run.powers, run.magic, run.fused)),
+    const goals = Object.entries(run.weapons).filter(([k, w]) => !w.evo && [...SURVIE.baseKeys(run.weapons, run.fused), ...SURVIE.actives(run.weapons, run.magic, run.fused)].includes(k)).map(([k, w]) => { const info = SURVIE.WEAPONS[k]; return txt('p', `${info.evo[0]} : ${info.name} ${w.lv}/5 ${run.powers[info.with] ? '+ ' + SURVIE.POWERS[info.with].name + ' (acquis)' : '+ ' + SURVIE.POWERS[info.with].name}`, 'soft'); });
+    const base = SURVIE.baseKeys(run.weapons, run.fused);
+    return [base.length ? row('DE BASE (hors des 8 places)', base, base.length) : null, row('ACTIVES', SURVIE.actives(run.weapons, run.magic, run.fused)), row('PASSIVES', SURVIE.passives(run.powers, run.magic, run.fused)),
       d ? el('div', 'box', el('div', 'line', icon(d.key, 54), el('div', '', txt('h3', d.name), txt('p', '★'.repeat(d.level) + '☆'.repeat(d.max - d.level), 'gold'))), ...d.lines.map(l => txt('p', l, 'soft'))) : txt('p', 'Touche une icône pour les détails.', 'center soft'),
       goals.length ? el('div', 'box', txt('h3', 'ÉVOLUTIONS À OBTENIR', 'gold'), ...goals) : null,
       ...Object.keys(run.fused).map(k => el('div', 'box line special', icon(k, 44), el('div', '', txt('h3', MAGIE.FUSIONS[k].name), txt('p', MAGIE.FUSIONS[k].text, 'soft'))))];

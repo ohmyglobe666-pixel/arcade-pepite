@@ -273,7 +273,9 @@
   // Une fusion remplace ses deux ingrédients : une seule case, rangée avec le premier. Leurs effets restent.
   const used = (fused = {}) => new Set(Object.keys(fused).flatMap(f => MAGIE.FUSIONS[f].need.map(n => n[1])));
   const merged = (fused = {}, passive) => Object.keys(fused).filter(f => isPassive(MAGIE.FUSIONS[f].need[0][1]) === passive);
-  const actives = (weapons, magics, fused) => { const gone = used(fused); return [...[...Object.keys(weapons), ...Object.keys(magics).filter(k => !isPassive(k))].filter(k => !gone.has(k)), ...merged(fused, false)]; };
+  // Les armes du départ (arme principale, arme du survivant) ne prennent pas de place.
+  const baseKeys = (weapons, fused) => { const gone = used(fused); return Object.keys(weapons).filter(k => weapons[k].base && !gone.has(k)); };
+  const actives = (weapons, magics, fused) => { const gone = used(fused); return [...[...Object.keys(weapons).filter(k => !weapons[k].base), ...Object.keys(magics).filter(k => !isPassive(k))].filter(k => !gone.has(k)), ...merged(fused, false)]; };
   const passives = (powers, magics, fused) => { const gone = used(fused); return [...[...Object.keys(powers), ...Object.keys(magics).filter(isPassive)].filter(k => !gone.has(k)), ...merged(fused, true)]; };
   const partName = ([t, k]) => t === 's' ? MAGIE.SKILLS[k].name : t === 'w' ? WEAPONS[k].name : POWERS[k].name;
   // Tout ce qu'il faut pour afficher une compétence (en jeu comme en pause).
@@ -364,15 +366,18 @@
 
   // Une rangée de 8 cases : icône, étoiles de niveau, contour doré si évolution ou fusion.
   const ROW_A = 578, ROW_P = 624, CELL = 42;
-  function slotRow(c, keys, y, passive) {
-    for (let i = 0; i < SLOTS; i++) {
-      const x = 180 + (i - 3.5) * CELL, d = keys[i] && describe(keys[i]);
+  // extra = armes de base, posées devant les 8 places : les cases rétrécissent pour que tout tienne.
+  const cellWidth = extra => Math.min(CELL, 348 / (SLOTS + extra));
+  function slotRow(c, keys, y, passive, extra = 0) {
+    const n = SLOTS + extra, cell = cellWidth(extra), box = cell - 4;
+    for (let i = 0; i < n; i++) {
+      const x = 180 + (i - (n - 1) / 2) * cell, d = keys[i] && describe(keys[i]);
       c.fillStyle = d ? (passive ? '#2f4a55' : '#3d3566') : '#ffffff0d'; c.strokeStyle = d?.special ? '#ffcf45' : d ? '#111024' : '#ffffff33'; c.lineWidth = d?.special ? 3 : 2;
       if (!d) c.setLineDash([4, 4]);
-      c.beginPath(); c.roundRect(x - 19, y - 19, 38, 38, 8); c.fill(); c.stroke(); c.setLineDash([]);
+      c.beginPath(); c.roundRect(x - box / 2, y - 19, box, 38, 8); c.fill(); c.stroke(); c.setLineDash([]);
       if (!d) continue;
-      icon(c, d.key, x, y - 3, 27);
-      const step = Math.min(6.5, 34 / d.max);
+      icon(c, d.key, x, y - 3, Math.min(27, box - 7));
+      const step = Math.min(6.5, (box - 4) / d.max);
       for (let s = 0; s < d.max; s++) game.text('★', x + (s - (d.max - 1) / 2) * step, y + 18, 8, s < d.level ? '#ffd23f' : '#5b5470');
     }
   }
@@ -434,6 +439,7 @@
     if (!k) return;
     rules.reset();
     Object.assign(hero, k.hero, { safe: 2 });
+    for (const w of me.weapons) if (hero.weapons[w]) hero.weapons[w].base = true;   // parties commencées avant cette règle
     ({ clock, kills, coins, level, xp, bosses, colosseAt, waves, waveIn, bossCount, bossIn } = k);
     keptAt = clock; gems = k.gems || []; items = k.items || [];
     // Tout revient comme avant : quitter la page ne fait fuir ni la horde ni le boss.
@@ -458,7 +464,7 @@
     menu: mode => META.screen(mode, hero && { weapons: hero.weapons, magic: hero.magic, fused: hero.fused, powers: hero.powers }),
     reset() {
       me = META.stats();
-      const weapons = Object.fromEntries(me.weapons.map(k => [k, { lv: 1, cd: 0, evo: false }]));
+      const weapons = Object.fromEntries(me.weapons.map(k => [k, { lv: 1, cd: 0, evo: false, base: true }]));
       hero = { x: 0, y: 0, hp: me.hp, max: me.hp, safe: 0, speed: 125 * me.speed, powers: {}, magic: {}, fused: {}, weapons, over: 0, rerolls: 3, face: 1, aim: 0, moving: false, energy: 0, breath: 0, kick: 0 };
       foes = []; shots = []; spits = []; blades = []; zones = []; missiles = []; booms = []; gems = []; items = []; sparks = []; texts = []; decals = []; bolts = []; corpses = []; flames = []; slashes = []; echoes = []; cuts = []; resonating = false;
       clock = 0; kills = 0; coins = 0; level = 1; xp = 0; choice = null; stick = null; keys = {}; spawnIn = .4; bossIn = 60; bossCount = 0; waveIn = 30; waves = 0; arena = null; banner = null; pack = null; shake = 0; grid = new Map(); bosses = 0; colosseAt = null;
@@ -678,7 +684,8 @@
     down(x, y) {
       if (choice) {
         if (choice.info) { choice.info = null; return; }
-        for (const [rowY, keys] of [[ROW_A, actives(hero.weapons, hero.magic, hero.fused)], [ROW_P, passives(hero.powers, hero.magic, hero.fused)]]) if (Math.abs(y - rowY) < 21) { const i = Math.floor((x - 180) / CELL + 4); if (keys[i]) choice.info = keys[i]; return; }
+        const base = baseKeys(hero.weapons, hero.fused);
+        for (const [rowY, keys, extra] of [[ROW_A, [...base, ...actives(hero.weapons, hero.magic, hero.fused)], base.length], [ROW_P, passives(hero.powers, hero.magic, hero.fused), 0]]) if (Math.abs(y - rowY) < 21) { const cell = cellWidth(extra), i = Math.floor((x - 180) / cell + (SLOTS + extra) / 2); if (keys[i]) choice.info = keys[i]; return; }
         if (y >= CARD_Y && y < CARD_Y + CARD_H * 3 && x > 14 && x < 346) pick(Math.floor((y - CARD_Y) / CARD_H));
         else if (y > 502 && y < 556 && x > 90 && x < 270) reroll();
         return;
@@ -844,7 +851,8 @@
         icon(c, key, px, py, size * .72); game.text(mark, px + size / 2 - 5, py + size / 2 - 1, 11, '#ffcf45');
       };
       const hud = (keys, py, size) => keys.forEach((key, i) => { const d = describe(key); tile(key, w - x - size / 2 - 8 - i * (size + 3), py, size, d.special ? '★' : d.level, d.special); });
-      hud(actives(hero.weapons, hero.magic, hero.fused), h - y - 28, 34);
+      const up = [...baseKeys(hero.weapons, hero.fused), ...actives(hero.weapons, hero.magic, hero.fused)];
+      hud(up, h - y - 28, Math.min(34, Math.floor((w - 16) / Math.max(1, up.length)) - 3));
       hud(passives(hero.powers, hero.magic, hero.fused), h - y - 66, 26);
       const tp = MAGIE.teleport();
       if (tp) {
@@ -892,9 +900,9 @@
         c.fillStyle = hero.rerolls ? '#ffcf45' : '#5b5470'; c.strokeStyle = '#111024'; c.lineWidth = 4;
         c.beginPath(); c.roundRect(90, 504, 180, 40, 12); c.fill(); c.stroke();
         c.fillStyle = '#111024'; c.textAlign = 'center'; c.font = '18px "Lilita One", sans-serif'; c.fillText(`Relancer (${hero.rerolls})`, 180, 530);
-        const A = actives(hero.weapons, hero.magic, hero.fused), P = passives(hero.powers, hero.magic, hero.fused);
+        const base = baseKeys(hero.weapons, hero.fused), A = actives(hero.weapons, hero.magic, hero.fused), P = passives(hero.powers, hero.magic, hero.fused);
         game.text(`ACTIVES ${A.length}/8`, 14, 555, 11, '#c58bff', 'left'); game.text('touche une icône', 346, 555, 10, '#8a86b0', 'right');
-        slotRow(c, A, ROW_A, false); game.text(`PASSIVES ${P.length}/8`, 14, 603, 11, '#4ddcff', 'left'); slotRow(c, P, ROW_P, true);
+        slotRow(c, [...base, ...A], ROW_A, false, base.length); game.text(`PASSIVES ${P.length}/8`, 14, 603, 11, '#4ddcff', 'left'); slotRow(c, P, ROW_P, true);
         if (choice.info) {
           const d = describe(choice.info);
           c.fillStyle = '#0b0818ee'; c.fillRect(-x, -y, w, h);
@@ -931,6 +939,6 @@
   const keepNow = () => { if (game.mode === 'run' || game.mode === 'pause') keepRun(); };
   addEventListener('pagehide', keepNow);
   document.addEventListener('visibilitychange', () => { if (document.hidden) keepNow(); });
-  window.SURVIE = { finish, describe, actives, passives, cards, WEAPONS, POWERS, get counts() { return { shots: shots.length, flames: flames.length, corpses: corpses.length, ...SORTS.counts }; }, give: (type, key, n = 1) => { for (let i = 0; i < n; i++) apply({ type, key }); }, get state() { return { hero, foes, shots, gems, items, kills, level, clock, choice, coins, arena, banner, mode: game.mode }; }, pick, keys: () => keys, step: dt => rules.step(dt) };
+  window.SURVIE = { finish, describe, baseKeys, actives, passives, cards, WEAPONS, POWERS, get counts() { return { shots: shots.length, flames: flames.length, corpses: corpses.length, ...SORTS.counts }; }, give: (type, key, n = 1) => { for (let i = 0; i < n; i++) apply({ type, key }); }, get state() { return { hero, foes, shots, gems, items, kills, level, clock, choice, coins, arena, banner, mode: game.mode }; }, pick, keys: () => keys, step: dt => rules.step(dt) };
   game.start();
 })();
