@@ -234,8 +234,8 @@ window.META = (() => {
         return btn('cell' + (d.special ? ' special' : '') + (picked === d.key ? ' on' : ''), () => { picked = picked === d.key ? null : d.key; render(); }, icon(d.key, 32), txt('small', '★'.repeat(d.level)));
       })));
     const d = picked && SURVIE.describe(picked, run);
-    const goals = Object.entries(run.weapons).filter(([k, w]) => !w.evo).map(([k, w]) => { const info = SURVIE.WEAPONS[k]; return txt('p', `${info.evo[0]} : ${info.name} ${w.lv}/5 ${run.powers[info.with] ? '+ ' + SURVIE.POWERS[info.with].name + ' (acquis)' : '+ ' + SURVIE.POWERS[info.with].name}`, 'soft'); });
-    return [row('ACTIVES', SURVIE.actives(run.weapons, run.magic)), row('PASSIVES', SURVIE.passives(run.powers, run.magic)),
+    const goals = Object.entries(run.weapons).filter(([k, w]) => !w.evo && SURVIE.actives(run.weapons, run.magic, run.fused).includes(k)).map(([k, w]) => { const info = SURVIE.WEAPONS[k]; return txt('p', `${info.evo[0]} : ${info.name} ${w.lv}/5 ${run.powers[info.with] ? '+ ' + SURVIE.POWERS[info.with].name + ' (acquis)' : '+ ' + SURVIE.POWERS[info.with].name}`, 'soft'); });
+    return [row('ACTIVES', SURVIE.actives(run.weapons, run.magic, run.fused)), row('PASSIVES', SURVIE.passives(run.powers, run.magic, run.fused)),
       d ? el('div', 'box', el('div', 'line', icon(d.key, 54), el('div', '', txt('h3', d.name), txt('p', '★'.repeat(d.level) + '☆'.repeat(d.max - d.level), 'gold'))), ...d.lines.map(l => txt('p', l, 'soft'))) : txt('p', 'Touche une icône pour les détails.', 'center soft'),
       goals.length ? el('div', 'box', txt('h3', 'ÉVOLUTIONS À OBTENIR', 'gold'), ...goals) : null,
       ...Object.keys(run.fused).map(k => el('div', 'box line special', icon(k, 44), el('div', '', txt('h3', MAGIE.FUSIONS[k].name), txt('p', MAGIE.FUSIONS[k].text, 'soft'))))];

@@ -270,10 +270,16 @@
 
   /* ---------- Emplacements : 8 actives, 8 passives ---------- */
   const isPassive = k => !!MAGIE.SKILLS[k]?.passive;
-  const actives = (weapons, magics) => [...Object.keys(weapons), ...Object.keys(magics).filter(k => !isPassive(k))];
-  const passives = (powers, magics) => [...Object.keys(powers), ...Object.keys(magics).filter(isPassive)];
+  // Une fusion remplace ses deux ingrédients : une seule case, rangée avec le premier. Leurs effets restent.
+  const used = (fused = {}) => new Set(Object.keys(fused).flatMap(f => MAGIE.FUSIONS[f].need.map(n => n[1])));
+  const merged = (fused = {}, passive) => Object.keys(fused).filter(f => isPassive(MAGIE.FUSIONS[f].need[0][1]) === passive);
+  const actives = (weapons, magics, fused) => { const gone = used(fused); return [...[...Object.keys(weapons), ...Object.keys(magics).filter(k => !isPassive(k))].filter(k => !gone.has(k)), ...merged(fused, false)]; };
+  const passives = (powers, magics, fused) => { const gone = used(fused); return [...[...Object.keys(powers), ...Object.keys(magics).filter(isPassive)].filter(k => !gone.has(k)), ...merged(fused, true)]; };
+  const partName = ([t, k]) => t === 's' ? MAGIE.SKILLS[k].name : t === 'w' ? WEAPONS[k].name : POWERS[k].name;
   // Tout ce qu'il faut pour afficher une compétence (en jeu comme en pause).
   function describe(key, run = hero) {
+    const F = MAGIE.FUSIONS[key];
+    if (F) return { key, name: F.name, level: 5, max: 5, special: true, lines: [F.text, `Fusion de ${F.need.map(partName).join(' et ')}.`] };
     const W = WEAPONS[key], P = POWERS[key], S = MAGIE.SKILLS[key], fused = Object.keys(run.fused).filter(f => MAGIE.FUSIONS[f].need.some(n => n[1] === key));
     const links = Object.values(MAGIE.FUSIONS).filter(f => f.need.some(n => n[1] === key)).map(f => `${f.name} : ${f.need.map(([t, k]) => t === 's' ? `${MAGIE.SKILLS[k].name} 5` : t === 'w' ? `${WEAPONS[k].name} 5` : `${POWERS[k].name} max`).join(' + ')}`);
     if (W) { const w = run.weapons[key]; return { key, name: w.evo ? W.evo[0] : W.name, level: w.lv, max: 5, special: w.evo || fused.length > 0, lines: [w.evo ? W.evo[1] : W.text, w.evo ? 'Évolution obtenue.' : `Évolution « ${W.evo[0]} » : niveau 5 + ${POWERS[W.with].name}.`, ...links] }; }
@@ -293,12 +299,12 @@
   const useful = key => !BOOSTS[key] || BOOSTS[key].some(k => hero.weapons[k] || hero.magic[k]);
   function cards() {
     const pool = [], main = Object.keys(hero.weapons).find(k => ARMES.LIST[k]);
-    const freeA = actives(hero.weapons, hero.magic).length < SLOTS, freeP = passives(hero.powers, hero.magic).length < SLOTS;
+    const freeA = actives(hero.weapons, hero.magic, hero.fused).length < SLOTS, freeP = passives(hero.powers, hero.magic, hero.fused).length < SLOTS, gone = used(hero.fused);
     for (const key in WEAPONS) {
       const W = hero.weapons[key], info = WEAPONS[key];
       if (!W) { if (freeA && !ARMES.LIST[key]) pool.push({ type: 'weapon', key, name: info.name, text: info.text, tag: 'NOUVELLE ARME', tier: 1, weight: 1.6 }); }
       else if (W.lv < 5) pool.push({ type: 'weapon', key, name: info.name, text: W.lv === 4 ? `Évolue avec ${POWERS[info.with].name}` : 'Plus forte et plus rapide', tag: `ARME NIV. ${W.lv + 1}`, tier: 1, weight: ARMES.LIST[key] ? 4.5 : 3 });
-      else if (!W.evo && lv(info.with)) pool.push({ type: 'evo', key, name: info.evo[0], text: info.evo[1], tag: 'ÉVOLUTION !', tier: 3, weight: 60 });
+      else if (!W.evo && !gone.has(key) && lv(info.with)) pool.push({ type: 'evo', key, name: info.evo[0], text: info.evo[1], tag: 'ÉVOLUTION !', tier: 3, weight: 60 });
     }
     for (const key in POWERS) {
       const p = POWERS[key];
@@ -313,9 +319,9 @@
       if (n >= 5 || (!n && !(S.passive ? freeP : freeA))) continue;
       pool.push({ type: 'magic', key, name: S.name, text: S.levels[n], tag: n ? `${S.passive ? 'PASSIF' : 'MAGIE'} NIV. ${n + 1}` : S.passive ? 'NOUVEAU PASSIF' : 'NOUVELLE MAGIE', tier: n >= 4 ? 3 : 2, weight: n ? 4 : .8 });
     }
-    for (const key in MAGIE.FUSIONS) if (!hero.fused[key] && MAGIE.FUSIONS[key].need.every(ready)) {
+    for (const key in MAGIE.FUSIONS) if (!hero.fused[key] && MAGIE.FUSIONS[key].need.every(n => !gone.has(n[1]) && ready(n))) {
       const F = MAGIE.FUSIONS[key];
-      pool.push({ type: 'fusion', key, name: F.name, text: F.text, tag: 'FUSION !', tier: 3, weight: 80 });
+      pool.push({ type: 'fusion', key, name: F.name, text: F.text, tag: 'FUSION : 2 EN 1', tier: 3, weight: 80 });
     }
     const out = [];
     while (out.length < 3 && pool.length) {
@@ -672,7 +678,7 @@
     down(x, y) {
       if (choice) {
         if (choice.info) { choice.info = null; return; }
-        for (const [rowY, keys] of [[ROW_A, actives(hero.weapons, hero.magic)], [ROW_P, passives(hero.powers, hero.magic)]]) if (Math.abs(y - rowY) < 21) { const i = Math.floor((x - 180) / CELL + 4); if (keys[i]) choice.info = keys[i]; return; }
+        for (const [rowY, keys] of [[ROW_A, actives(hero.weapons, hero.magic, hero.fused)], [ROW_P, passives(hero.powers, hero.magic, hero.fused)]]) if (Math.abs(y - rowY) < 21) { const i = Math.floor((x - 180) / CELL + 4); if (keys[i]) choice.info = keys[i]; return; }
         if (y >= CARD_Y && y < CARD_Y + CARD_H * 3 && x > 14 && x < 346) pick(Math.floor((y - CARD_Y) / CARD_H));
         else if (y > 502 && y < 556 && x > 90 && x < 270) reroll();
         return;
@@ -838,8 +844,8 @@
         icon(c, key, px, py, size * .72); game.text(mark, px + size / 2 - 5, py + size / 2 - 1, 11, '#ffcf45');
       };
       const hud = (keys, py, size) => keys.forEach((key, i) => { const d = describe(key); tile(key, w - x - size / 2 - 8 - i * (size + 3), py, size, d.special ? '★' : d.level, d.special); });
-      hud(actives(hero.weapons, hero.magic), h - y - 28, 34);
-      hud(passives(hero.powers, hero.magic), h - y - 66, 26);
+      hud(actives(hero.weapons, hero.magic, hero.fused), h - y - 28, 34);
+      hud(passives(hero.powers, hero.magic, hero.fused), h - y - 66, 26);
       const tp = MAGIE.teleport();
       if (tp) {
         const px = 44 - x, py = h - y - 140;
@@ -886,7 +892,7 @@
         c.fillStyle = hero.rerolls ? '#ffcf45' : '#5b5470'; c.strokeStyle = '#111024'; c.lineWidth = 4;
         c.beginPath(); c.roundRect(90, 504, 180, 40, 12); c.fill(); c.stroke();
         c.fillStyle = '#111024'; c.textAlign = 'center'; c.font = '18px "Lilita One", sans-serif'; c.fillText(`Relancer (${hero.rerolls})`, 180, 530);
-        const A = actives(hero.weapons, hero.magic), P = passives(hero.powers, hero.magic);
+        const A = actives(hero.weapons, hero.magic, hero.fused), P = passives(hero.powers, hero.magic, hero.fused);
         game.text(`ACTIVES ${A.length}/8`, 14, 555, 11, '#c58bff', 'left'); game.text('touche une icône', 346, 555, 10, '#8a86b0', 'right');
         slotRow(c, A, ROW_A, false); game.text(`PASSIVES ${P.length}/8`, 14, 603, 11, '#4ddcff', 'left'); slotRow(c, P, ROW_P, true);
         if (choice.info) {
