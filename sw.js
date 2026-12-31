@@ -1,10 +1,10 @@
 // Fonctionne hors ligne : réseau d'abord, cache en secours.
-const CACHE = 'atelier-v40';
+const CACHE = 'atelier-v41';
 const FILES = ['./', 'index.html', 'manifest.webmanifest', 'icon.svg', 'arcade.css',
   'coques/index.html', 'coques/style.css', 'coques/skin.css', 'coques/products.js', 'coques/models.js', 'coques/rewards.js',
   'coques/sounds.js', 'coques/app.js', 'coques/studio.js',
   'nugget-runner/index.html', 'fruits/index.html', 'cubes/index.html', 'tour/index.html', 'roule/index.html',
-  'commun.js', 'classement.js', 'coupe/index.html', 'pile/index.html', 'serpent/index.html', 'survie/index.html', 'survie/jeu.js', 'survie/armes.js', 'survie/monstres.js', 'survie/sorts.js', 'survie/art.js', 'survie/menu.js', 'survie/magie.js', 'survie/style.css', 'survie/img/icones.png', 'survie/img/zombie.png',
+  'commun.js', 'classement.js', 'nuage.js', 'coupe/index.html', 'pile/index.html', 'serpent/index.html', 'survie/index.html', 'survie/jeu.js', 'survie/armes.js', 'survie/monstres.js', 'survie/sorts.js', 'survie/art.js', 'survie/menu.js', 'survie/magie.js', 'survie/style.css', 'survie/img/icones.png', 'survie/img/zombie.png',
   'lava/index.html', 'lava/icon.png',
   'forge/index.html', 'forge/style.css', 'forge/donnees.js', 'forge/jeu.js', 'forge/ecrans.js', 'forge/art.js', 'forge/scene.js', 'forge/progres.js', 'forge/familiers.js', 'forge/menus.js', 'forge/catalogue.js',
   'hockey/index.html', 'yams/index.html',

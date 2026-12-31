@@ -39,7 +39,11 @@
   }
   // Dans chaque jeu : 3 points au premier, 2 au deuxième, 1 au troisième.
   function rank() {
-    const players = [{ ...me(), mine: true }, ...Object.entries(friends()).map(([i, f]) => ({ i, ...f }))];
+    const mine = { ...me(), mine: true }, seen = new Set([mine.n.toLowerCase()]);
+    // En ligne d'abord : un ami déjà ajouté à la main n'apparaît qu'une fois.
+    const web = online.players.map(p => ({ online: true, n: clean(p.n), s: Object.fromEntries(GAMES.map(([k]) => [k, score(p.s?.[k])]).filter(([, v]) => v)) }))
+      .filter(p => p.n && !seen.has(p.n.toLowerCase()) && seen.add(p.n.toLowerCase()));
+    const players = [mine, ...web, ...Object.entries(friends()).map(([i, f]) => ({ i, ...f })).filter(f => !web.some(p => p.n.toLowerCase() === f.n.toLowerCase()))];
     const points = new Map(players.map(p => [p, 0]));
     const games = GAMES.map(([key, name, show]) => {
       const rows = players.filter(p => p.s[key]).sort((a, b) => b.s[key] - a.s[key]);
@@ -55,13 +59,14 @@
   const through = async (bytes, stream) => new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(stream)).arrayBuffer());
   const toText = bytes => { let s = ''; for (const b of bytes) s += String.fromCharCode(b); return btoa(s); };
   const goodCode = c => /^\d{4}$/.test(c);
-  async function backup() {
-    const data = Object.fromEntries(keys().map(k => [k, get(k, '')]));
+  async function backup(without) {
+    const data = Object.fromEntries(keys().filter(k => k !== without).map(k => [k, get(k, '')]));
     let bytes = new TextEncoder().encode(JSON.stringify(data)), kind = 'J';
     if (window.CompressionStream) { bytes = await through(bytes, new CompressionStream('gzip')); kind = 'G'; }
     return `PEPITESAVE:${kind}:${toText(bytes)}`;
   }
-  async function restore(text, code) {
+  // fromCloud : le code vient d'être vérifié en ligne, il n'est pas rangé dans le texte.
+  async function restore(text, code, fromCloud) {
     const found = String(text).replace(/\s+/g, '').match(/PEPITESAVE:([JG]):([A-Za-z0-9+/=]+)/);
     if (!found) return 'Aucune sauvegarde trouvée dans ce texte.';
     let data;
@@ -70,6 +75,7 @@
       if (found[1] === 'G') bytes = await through(bytes, new DecompressionStream('gzip'));
       data = JSON.parse(new TextDecoder().decode(bytes));
     } catch { return 'Ce texte est abîmé ou incomplet. Copie-le en entier.'; }
+    if (fromCloud && data) data['arcade-code'] = code;
     if (data?.['arcade-code'] !== code) return 'Ce n’est pas le bon code pour cette sauvegarde.';
     try {
       keys().forEach(k => localStorage.removeItem(k));
@@ -81,9 +87,10 @@
   const el = (tag, cls, ...kids) => { const n = document.createElement(tag); if (cls) n.className = cls; n.append(...kids.filter(Boolean)); return n; };
   const button = (cls, text, onclick) => { const b = el('button', cls, text); b.type = 'button'; b.onclick = onclick; return b; };
   let dialog, message = '';
+  const online = { players: [], status: '', load: null, sync: null };   // rempli par nuage.js
   const table = (title, rows) => el('section', '', el('h3', '', title), ...rows.map((r, i) => el('div', r.player.mine ? 'ligne moi' : 'ligne',
     el('span', 'place', ['🥇', '🥈', '🥉'][i] || `${i + 1}.`), el('span', 'qui', r.player.n + (r.player.mine ? ' (toi)' : '')), el('b', '', r.text),
-    r.player.mine ? null : button('retirer', '✕', () => { const all = friends(); delete all[r.player.i]; set('arcade-amis', JSON.stringify(all)); message = `${r.player.n} retiré.`; render(); }))));
+    r.player.mine || r.player.online ? null : button('retirer', '✕', () => { const all = friends(); delete all[r.player.i]; set('arcade-amis', JSON.stringify(all)); message = `${r.player.n} retiré.`; render(); }))));
   const field = (placeholder, value = '') => { const i = el('input', ''); i.placeholder = placeholder; i.value = value; return i; };
   const codeField = value => { const i = field('Code à 4 chiffres', value); i.inputMode = 'numeric'; i.maxLength = 4; i.className = 'code'; return i; };
   async function copy(e, text, box) {
@@ -130,7 +137,7 @@
     const { general, games } = rank();
     dialog.replaceChildren(el('div', 'panneau',
       button('fermer', 'Fermer', () => dialog.remove()), el('h2', '', '🏆 Classement'),
-      el('p', '', '1. Écris ton pseudo. 2. Envoie ta carte à tes amis. 3. Colle les leurs ici.'), name, saveBlock(),
+      el('p', '', online.load ? 'Tous les joueurs apparaissent ici tout seuls.' : '1. Écris ton pseudo. 2. Envoie ta carte à tes amis. 3. Colle les leurs ici.'), online.load && el('p', 'retour nuage', online.status), name, saveBlock(),
       button('bleu', 'Copier ma carte de score', async e => {
         set('arcade-pseudo', clean(name.value));
         const text = card(); mine.value = text;
@@ -142,10 +149,14 @@
       table('Général', general), ...games.map(g => table(g.name, g.rows)),
       el('p', 'note', 'Les points : 3 au premier de chaque jeu, 2 au deuxième, 1 au troisième. Quand un ami bat son record, il renvoie sa carte.')));
   }
-  function open() { message = ''; dialog = el('div', 'classement'); document.body.append(dialog); render(); }
+  function open() {
+    message = ''; dialog = el('div', 'classement'); document.body.append(dialog); render();
+    online.sync?.();
+    online.load?.().then(list => { online.players = list; if (dialog.isConnected) render(); }).catch(() => {});
+  }
   const trigger = button('trophee', '🏆 Classement', open);
   document.querySelector('#home header h1').after(trigger);
   addEventListener('hashchange', () => dialog?.remove());
   if (!goodCode(get('arcade-code', '')) && location.hash.length < 2) welcome();
-  window.CLASSEMENT = { card, add, rank, backup, restore };
+  window.CLASSEMENT = { card, add, rank, backup, restore, me, online, pack: () => backup('arcade-code'), apply: (text, code) => restore(text, code, true) };
 })();
