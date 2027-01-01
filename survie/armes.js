@@ -29,7 +29,7 @@ window.ARMES = (() => {
   // W = { lv, cd, evo, spin }. g = ce que le jeu permet à l'arme de faire.
   function fire(key, W, g, dt) {
     const h = g.hero, n = W.lv, evo = W.evo;
-    const evoW = key === 'katana' && evo ? 130 : key === 'flammes' && evo ? 185 : RANGE[key] + (key === 'katana' || key === 'flammes' ? n * 7 : 0);
+    const evoW = (key === 'katana' && evo ? 130 : key === 'flammes' && evo ? 185 : RANGE[key] + (key === 'katana' || key === 'flammes' ? n * 7 : 0)) * (key === 'flammes' ? 1 + (g.area() - 1) * .6 : 1);
     const t = g.closest(h.x, h.y, evoW);
     if (key === 'gatling') {
       // Surchauffe : après 6 s de tir (9 s une fois évoluée), elle doit refroidir 2,5 s.
@@ -42,6 +42,7 @@ window.ARMES = (() => {
     const a = Math.atan2(t.y - h.y, t.x - h.x), haste = g.haste(), boost = g.boost();
     const dmg = v => v * g.damage() * boost;
     h.aim = a; h.kick = .16;
+    g.fired(key);
     if (key === 'blaster') {
       W.cd = (.55 - n * .035) * haste;
       launch(g, spread(g, a, { dmg: dmg((14 + n * 4.5) * (evo ? 2.4 : 1)), r: evo ? 11 : 5, pierce: evo ? 99 : g.lv('perce'), color: evo ? '#8ff3ff' : '#ffd23f' }, 1 + g.lv('multi') + (n >= 3 ? 1 : 0)));
@@ -88,6 +89,7 @@ window.ARMES = (() => {
           seen.add(target); g.bolt(from.x, from.y, target.x, target.y, evo ? '#c58bff' : '#22c8ff');
           g.touch(target, dmg(17 + n * 6.5)); g.hurt(target, dmg((17 + n * 6.5) * (1 - i * .05)), '#8ff3ff'); from = target; target = g.closest(from.x, from.y, 120, seen);
         }
+        g.arced([...seen], dmg(17 + n * 6.5));
         // Instabilité : au bout de l’arc, il se sépare en deux branches.
         if (from.K && Math.random() < .2 * g.lv('instabilite')) g.split('arc', from, dmg(10 + n * 4));
       }

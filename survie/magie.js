@@ -63,7 +63,8 @@ window.MAGIE = (() => {
     cd = {}; moved = 0; volleys = 0; crystals = 0; slowTime = 0; charges = 0; fill = 0; taught = 0; lastTap = { at: -9, x: 0, y: 0 }; step = { x: 0, y: 0 }; curses = 0;
   }
 
-  const ready = (key, every) => { if ((cd[key] ??= 1.2) > 0) return false; cd[key] = every * A.recharge(); return true; };
+  // Un sort part : Encre de feu s'en sert (pas les simples contacts des clones).
+  const ready = (key, every) => { if ((cd[key] ??= 1.2) > 0) return false; cd[key] = every * A.recharge(); if (!key.startsWith('clonehit')) window.GRIMOIRE?.cast(); return true; };
   const ring = (x, y, r, color, life = .35) => { if (ringList.length < 24) ringList.push({ x, y, r, color, life, max: life }); };
 
   function meteor(at, giant, delay = .8) {
@@ -91,6 +92,7 @@ window.MAGIE = (() => {
       for (const f of around(p, 70)) { A.hurt(f, 45 * power('teleport'), '#ffcc33'); if (!f.K.boss) f.freeze = Math.max(f.freeze, .6); }
     }
     A.bolt(from.x, from.y, h.x, h.y);
+    window.GRIMOIRE?.teleported(from, { x: h.x, y: h.y });
     if (n >= 3) h.safe = Math.max(h.safe, 1);
     if (F('mirage')) decoys.push({ x: from.x, y: from.y, life: 2.5, boom: 110, dmg: 150 * A.damage(), explosive: true });
     A.tone(300, 1400, .18, .25, 'sawtooth'); A.buzz(30);
@@ -143,6 +145,7 @@ window.MAGIE = (() => {
               A.hurt(f, 24 * power('dragon') * A.minion(), '#ff8a34');
             }
           }
+          window.GRIMOIRE?.breath(d);
           A.tone(240, 80, .2, .06, 'sawtooth');
         }
       }
@@ -312,6 +315,7 @@ window.MAGIE = (() => {
     if (e && ++volleys >= (e >= 4 ? 4 : 5)) {
       volleys = 0;
       const x = A.hero.x, y = A.hero.y;
+      window.GRIMOIRE?.echo(x, y, list);
       for (let k = 1; k <= (e >= 5 ? 2 : 1); k++) later(.25 * k, () => { ring(x, y, 26, '#b88cff', .25); for (const s of list) A.bullet(x, y, s.a, { ...s.o, dmg: s.o.dmg * (e >= 2 ? .65 : .5), pierce: (s.o.pierce || 0) + (e >= 3 ? 1 : 0), color: '#b88cff', magic: true }); });
     }
   }
@@ -355,7 +359,7 @@ window.MAGIE = (() => {
       for (const f of around(h, r)) { A.hurt(f, 30 * power('surcharge'), '#4ddcff'); if (n >= 3 && !f.K.boss) f.freeze = Math.max(f.freeze, .8); }
       A.tone(200, 1600, .25, .18, 'sawtooth');
     };
-    wave();
+    wave(); window.GRIMOIRE?.surge();
     if (n >= 5) later(.35, wave);
   }
 

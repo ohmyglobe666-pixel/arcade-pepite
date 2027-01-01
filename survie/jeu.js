@@ -60,7 +60,7 @@
 
   /* ---------- Partie ---------- */
   let hero, foes, shots, spits, blades, zones, missiles, booms, gems, items, sparks, texts, decals, bolts;
-  let clock, kills, coins, level, xp, choice, stick, keys, spawnIn, bossIn, bossCount, waveIn, waves, shake, grid, game;
+  let firing, clock, kills, coins, level, xp, choice, stick, keys, spawnIn, bossIn, bossCount, waveIn, waves, shake, grid, game;
 
   let arena, banner, pack, me, bosses, colosseAt, corpses, flames, slashes, echoes, resonating, cuts;
   // Ce que la magie a le droit de faire dans la partie.
@@ -71,7 +71,10 @@
     bullet: (x, y, a, o) => bullet(x, y, a, o), explode: (x, y, r, v) => explode(x, y, r, v), damage: () => damage(), heal: v => heal(v),
     bolt: (x1, y1, x2, y2, color) => { if (bolts.length < 40) bolts.push({ x1, y1, x2, y2, life: .15, color }); },
     shake: v => { shake = Math.max(shake, v); }, tone: (...a) => game.tone(...a), buzz: v => game.buzz(v),
-    keepInArena: o => { if (arena) keep(o, 12); }
+    keepInArena: o => { if (arena) keep(o, 12); },
+    lv: k => lv(k), slowed: () => MAGIE.slow() < 1, spits: () => spits, gems: () => gems, saws: () => blades,
+    drones: () => hero.weapons.drone ? drones() : [], aura: () => hero.weapons.aura ? auraSize() : 60,
+    missile: (x, y, a, dmg) => { if (missiles.length < 40) missiles.push({ x, y, a, speed: 120, life: 2.2, dmg, r: 55 }); }
   };
   const keep = (o, r) => { const dx = o.x - arena.x, dy = o.y - arena.y, d = Math.hypot(dx, dy), max = ARENA - r; if (d > max) { o.x = arena.x + dx / d * max; o.y = arena.y + dy / d * max; } };
   const magic = key => hero.magic[key] || 0;
@@ -109,13 +112,15 @@
   function hurt(f, amount, color, quiet) {
     if (f.dead) return;
     const crit = Math.random() < .12 * lv('critique');
-    const dealt = amount * (crit ? 2 : 1) * MAGIE.damageMult(f);
+    const dealt = amount * (crit ? 2 : 1) * MAGIE.damageMult(f) * GRIMOIRE.mult(f);
     f.hp -= dealt; f.hit = .08;
+    GRIMOIRE.hurtHook(f, color);
     if (crit) say(f.x, f.y - f.r - 6, Math.round(dealt), '#ffd23f', 18); else if (!quiet && (color || Math.random() < .35)) say(f.x, f.y - f.r - 4, Math.round(dealt), color || '#fff');
     // Résonance : mise en file et jouée plus tard, pour qu'une explosion n'en déclenche pas une autre.
     if (!resonating && ELEMENT[color] && lv('resonance') && echoes.length < 5 && Math.random() < .07 * lv('resonance')) echoes.push({ x: f.x, y: f.y, v: amount * .6, color: ELEMENT[color] });
     if (f.hp > 0 && !f.K.boss && !f.elite && f.hp < f.max * .07 * lv('execution')) { say(f.x, f.y - f.r - 14, 'ACHEVÉ', '#ff6b6b', 12); f.hp = 0; }
     if (f.hp <= 0) die(f);
+    return crit;
   }
   function die(f) {
     f.dead = true; kills++; game.save(kills); MAGIE.killed(f);
@@ -141,11 +146,13 @@
   const heal = v => { hero.hp = Math.min(hero.max, hero.hp + v); };
   function wound(amount) {
     if (hero.safe > 0 || hero.hp <= 0) return;
-    if (Math.random() < me.dodge) { hero.safe = .5; return; }   // esquive de Nina
-    hero.hp -= Math.max(1, Math.round(amount * (1 + Math.max(0, clock - 120) / 260) * (1 - me.armor))); hero.safe = .75; hero.ouch = .75; shake = .25;
-    game.tone(160, 60, .2, .3, 'sawtooth'); game.buzz(60); MAGIE.wounded();
+    if (Math.random() < me.dodge) { hero.safe = .5; GRIMOIRE.dodged(); return; }   // esquive de Nina
+    let pain = Math.max(1, Math.round(amount * (1 + Math.max(0, clock - 120) / 260) * (1 - me.armor)));
+    if (hero.shield) { const soak = Math.min(hero.shield, pain); hero.shield -= soak; pain -= soak; }   // Second battement
+    hero.hp -= pain; hero.safe = .75; hero.ouch = .75; shake = .25;
+    game.tone(160, 60, .2, .3, 'sawtooth'); game.buzz(60); MAGIE.wounded(); GRIMOIRE.wounded();
     if (lv('souffle') && hero.hp > 0 && hero.hp < hero.max * .35 && hero.breath <= 0) {
-      hero.breath = 30 - lv('souffle') * 6; const r = (110 + lv('souffle') * 30) * area();
+      hero.breath = 30 - lv('souffle') * 6; GRIMOIRE.souffle(); const r = (110 + lv('souffle') * 30) * area();
       slashes.push({ x: hero.x, y: hero.y, r, a: 0, life: .45, max: .45, full: true, color: '#38bdf8' }); say(hero.x, hero.y - 40, 'DERNIER SOUFFLE', '#38bdf8', 18); hero.safe = 1.6;
       for (const f of near(hero.x, hero.y, r + 45)) { const d = Math.hypot(f.x - hero.x, f.y - hero.y) || 1; if (d > r + f.r) continue; hurt(f, (40 + 30 * lv('souffle')) * damage()); if (!f.K.boss) { f.x += (f.x - hero.x) / d * 80; f.y += (f.y - hero.y) / d * 80; f.freeze = Math.max(f.freeze, .8); } }
     }
@@ -164,14 +171,15 @@
     const speed = o.speed || 400;
     shots.push({ x, y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed, dmg: o.dmg, r: o.r || 5, life: o.life || 1.1,
       pierce: o.pierce ?? lv('perce'), bounce: o.bounce ?? lv('ricochet'), seen: new Set(), color: o.color || '#ffd23f', magic: o.magic,
-      homing: o.homing, pull: o.pull, burn: o.burn, kind: o.kind, trail: o.trail, noSplit: o.noSplit });
+      homing: o.homing, pull: o.pull, burn: o.burn, kind: o.kind, trail: o.trail, noSplit: o.noSplit, royal: o.royal, src: o.src || (o.magic ? undefined : firing) });
   }
 
   // Ce que l'arme principale a le droit de faire.
   const gear = {
     get hero() { return hero; }, lv: k => lv(k), damage: () => damage(),
-    haste: () => haste() * (!hero.moving && lv('calme') ? 1 - .18 * lv('calme') : 1),
-    boost: () => 1 + hero.energy * .09 * lv('cinetique'),
+    haste: () => haste() * ((!hero.moving || hero.bastion > 0) && lv('calme') ? 1 - .18 * lv('calme') : 1),
+    boost: () => 1 + hero.energy * .09 * lv('cinetique'), area: () => area(),
+    fired: k => GRIMOIRE.fired(k), arced: (chain, dmg) => GRIMOIRE.arced(chain, dmg),
     closest: (x, y, r, skip) => closest(x, y, r, skip), near: (x, y, r) => near(x, y, r), hurt: (f, v, c, q) => hurt(f, v, c, q),
     bullet: (x, y, a, o) => bullet(x, y, a, o), volley: list => MAGIE.volley(list),
     bolt: (x1, y1, x2, y2, color) => { if (bolts.length < 40) bolts.push({ x1, y1, x2, y2, life: .15, color }); },
@@ -211,15 +219,16 @@
       const W = w[key], n = W.lv, evo = W.evo;
       W.cd -= dt;
       const ready = every => { if (W.cd > 0) return false; W.cd = every * haste(); return true; };
-      if (ARMES.LIST[key]) { ARMES.fire(key, W, gear, dt); continue; }
+      if (ARMES.LIST[key]) { firing = key; ARMES.fire(key, W, gear, dt); firing = undefined; continue; }
       else if (key === 'foudre') {
         if (!ready(2 - n * .15)) continue;
-        const pool = foes.filter(f => !f.dead && !f.ally && Math.abs(f.x - hero.x) < 200 && Math.abs(f.y - hero.y) < 340).sort(() => Math.random() - .5).slice(0, n + (evo ? 3 : 0));
+        const pool = foes.filter(f => !f.dead && !f.ally && Math.abs(f.x - hero.x) < 200 && Math.abs(f.y - hero.y) < 340).sort(() => Math.random() - .5);
+        const glass = GRIMOIRE.bearers(); pool.sort((a, b) => glass.includes(b) - glass.includes(a)); pool.length = Math.min(pool.length, n + (evo ? 3 : 0));
         for (const f of pool) {
           let from = { x: f.x, y: f.y - 260 }, target = f; const seen = new Set();
           for (let jump = 0; jump < (evo ? 4 : 1) && target; jump++) {
             seen.add(target); bolts.push({ x1: from.x, y1: from.y, x2: target.x, y2: target.y, life: .15 });
-            hurt(target, (18 + n * 7) * damage(), '#8ff3ff'); from = target; target = closest(from.x, from.y, 130, seen);
+            hurt(target, (18 + n * 7) * damage(), '#8ff3ff'); GRIMOIRE.struck(target); from = target; target = closest(from.x, from.y, 130, seen);
           }
         }
         if (pool.length) game.tone(1400, 200, .12, .09, 'sawtooth');
@@ -252,7 +261,7 @@
       }
     }
     // Les scies blessent en continu.
-    for (const b of (blades = bladeList())) for (const f of near(b.x, b.y, 60)) if (!f.saw && Math.hypot(f.x - b.x, f.y - b.y) < f.r + 13) { f.saw = .3; hurt(f, (10 + w.scies.lv * 4) * damage()); }
+    for (const b of (blades = bladeList())) for (const f of near(b.x, b.y, 60)) if (!f.saw && Math.hypot(f.x - b.x, f.y - b.y) < f.r + 13) { f.saw = .3; hurt(f, (10 + w.scies.lv * 4) * damage()); GRIMOIRE.sawHit(b); }
   }
   const auraSize = () => (48 + hero.weapons.aura.lv * 10 + (hero.weapons.aura.evo ? 30 : 0)) * area();
   function bladeList() {
@@ -271,20 +280,30 @@
 
   /* ---------- Emplacements : 8 actives, 8 passives ---------- */
   const isPassive = k => !!MAGIE.SKILLS[k]?.passive;
-  // Une fusion remplace ses deux ingrédients : une seule case, rangée avec le premier. Leurs effets restent.
+  // Une fusion remplace ses deux ingrédients. Leurs effets restent.
+  // Rangée : hors quota si une arme de départ participe ; sinon passive si les deux le sont (anciennes recettes : le premier décide).
+  const passivePart = ([t, k]) => t === 'p' || (t === 's' && isPassive(k));
+  const rowOf = (f, weapons) => { const F = MAGIE.FUSIONS[f]; return F.need.some(([t, k]) => t === 'w' && weapons?.[k]?.base) ? 'base' : (F.nouvelle ? F.need.every(passivePart) : passivePart(F.need[0])) ? 'passive' : 'active'; };
   const used = (fused = {}) => new Set(Object.keys(fused).flatMap(f => MAGIE.FUSIONS[f].need.map(n => n[1])));
-  const merged = (fused = {}, passive) => Object.keys(fused).filter(f => isPassive(MAGIE.FUSIONS[f].need[0][1]) === passive);
+  const merged = (fused = {}, row, weapons) => Object.keys(fused).filter(f => rowOf(f, weapons) === row);
   // Les armes du départ (arme principale, arme du survivant) ne prennent pas de place.
-  const baseKeys = (weapons, fused) => { const gone = used(fused); return Object.keys(weapons).filter(k => weapons[k].base && !gone.has(k)); };
-  const actives = (weapons, magics, fused) => { const gone = used(fused); return [...[...Object.keys(weapons).filter(k => !weapons[k].base), ...Object.keys(magics).filter(k => !isPassive(k))].filter(k => !gone.has(k)), ...merged(fused, false)]; };
-  const passives = (powers, magics, fused) => { const gone = used(fused); return [...[...Object.keys(powers), ...Object.keys(magics).filter(isPassive)].filter(k => !gone.has(k)), ...merged(fused, true)]; };
+  const baseKeys = (weapons, fused) => { const gone = used(fused); return [...Object.keys(weapons).filter(k => weapons[k].base && !gone.has(k)), ...merged(fused, 'base', weapons)]; };
+  const actives = (weapons, magics, fused) => { const gone = used(fused); return [...[...Object.keys(weapons).filter(k => !weapons[k].base), ...Object.keys(magics).filter(k => !isPassive(k))].filter(k => !gone.has(k)), ...merged(fused, 'active', weapons)]; };
+  // Une recette avec une arme de départ n'est jamais passive : pas besoin des armes ici.
+  const passives = (powers, magics, fused) => { const gone = used(fused); return [...[...Object.keys(powers), ...Object.keys(magics).filter(isPassive)].filter(k => !gone.has(k)), ...merged(fused, 'passive', hero?.weapons)]; };
   const partName = ([t, k]) => t === 's' ? MAGIE.SKILLS[k].name : t === 'w' ? WEAPONS[k].name : POWERS[k].name;
   // Tout ce qu'il faut pour afficher une compétence (en jeu comme en pause).
   function describe(key, run = hero) {
     const F = MAGIE.FUSIONS[key];
     if (F) return { key, name: F.name, level: 5, max: 5, special: true, lines: [F.text, `Fusion de ${F.need.map(partName).join(' et ')}.`] };
     const W = WEAPONS[key], P = POWERS[key], S = MAGIE.SKILLS[key], fused = Object.keys(run.fused).filter(f => MAGIE.FUSIONS[f].need.some(n => n[1] === key));
-    const links = Object.values(MAGIE.FUSIONS).filter(f => f.need.some(n => n[1] === key)).map(f => `${f.name} : ${f.need.map(([t, k]) => t === 's' ? `${MAGIE.SKILLS[k].name} 5` : t === 'w' ? `${WEAPONS[k].name} 5` : `${POWERS[k].name} max`).join(' + ')}`);
+    // Chaque recette, avec le partenaire qui manque, son niveau, ou ce qui la bloque.
+    const gone = used(run.fused);
+    const links = Object.entries(MAGIE.FUSIONS).filter(([, f]) => f.need.some(n => n[1] === key)).map(([id, f]) => {
+      const other = f.need.find(n => n[1] !== key), [t, k] = other;
+      const have = t === 's' ? run.magic[k] || 0 : t === 'w' ? run.weapons[k]?.lv || 0 : run.powers[k] || 0, goal = t === 'p' ? POWERS[k].max : 5;
+      return `Fusion ${f.name} : avec ${partName(other)} ${have}/${goal}` + (run.fused[id] ? ' (obtenue).' : f.need.some(n => gone.has(n[1])) ? ' (bloquée pour cette partie).' : '.');
+    });
     if (W) { const w = run.weapons[key]; return { key, name: w.evo ? W.evo[0] : W.name, level: w.lv, max: 5, special: w.evo || fused.length > 0, lines: [w.evo ? W.evo[1] : W.text, w.evo ? 'Évolution obtenue.' : `Évolution « ${W.evo[0]} » : niveau 5 + ${POWERS[W.with].name}.`, ...links] }; }
     if (S) { const n = run.magic[key]; return { key, name: S.name, level: n, max: 5, special: fused.length > 0, lines: [...S.levels.slice(0, n), n < 5 ? `Prochain niveau : ${S.levels[n]}` : 'Niveau maximum.', ...links] }; }
     const evos = Object.values(WEAPONS).filter(w => w.with === key).map(w => w.name);
@@ -294,10 +313,10 @@
   /* ---------- Choix d'un pouvoir ---------- */
   // Ces quatre pouvoirs renforcent autre chose : sans cette chose, ils ne feraient rien.
   const BOOSTS = {
-    familier: ['drone', 'dragon', 'necro', 'tourelle', 'marion'],
-    grimoire: ['pluie', 'dragon', 'trounoir', 'prison', 'temps', 'leurre', 'phenix', 'portails', 'marteau', 'lune', 'tourelle', 'sable', 'marion'],
-    catalyseur: ['molotov', 'aura', 'missile', 'pluie', 'trounoir', 'tornade', 'marteau', 'lune', 'sable'],
-    resonance: ['flammes', 'tesla', 'foudre', 'dragon', 'prison', 'phenix', 'serpent', 'surcharge', 'sable', 'teleport']
+    familier: ['drone', 'dragon', 'necro', 'tourelle', 'marion', 'brodeuse', 'lanterne'],
+    grimoire: ['pluie', 'dragon', 'trounoir', 'prison', 'temps', 'leurre', 'phenix', 'portails', 'marteau', 'lune', 'tourelle', 'sable', 'marion', 'cloche', 'brodeuse', 'maree', 'lanterne'],
+    catalyseur: ['molotov', 'aura', 'missile', 'flammes', 'pluie', 'trounoir', 'tornade', 'marteau', 'lune', 'sable', 'cloche', 'brodeuse', 'maree', 'ancre'],
+    resonance: ['flammes', 'tesla', 'foudre', 'dragon', 'prison', 'phenix', 'serpent', 'surcharge', 'sable', 'teleport', 'cloche']
   };
   const useful = key => !BOOSTS[key] || BOOSTS[key].some(k => hero.weapons[k] || hero.magic[k]);
   function cards() {
@@ -307,7 +326,7 @@
       const W = hero.weapons[key], info = WEAPONS[key];
       if (!W) { if (freeA && !ARMES.LIST[key]) pool.push({ type: 'weapon', key, name: info.name, text: info.text, tag: 'NOUVELLE ARME', tier: 1, weight: 1.6 }); }
       else if (W.lv < 5) pool.push({ type: 'weapon', key, name: info.name, text: W.lv === 4 ? `Évolue avec ${POWERS[info.with].name}` : 'Plus forte et plus rapide', tag: `ARME NIV. ${W.lv + 1}`, tier: 1, weight: ARMES.LIST[key] ? 4.5 : 3 });
-      else if (!W.evo && !gone.has(key) && lv(info.with)) pool.push({ type: 'evo', key, name: info.evo[0], text: info.evo[1], tag: 'ÉVOLUTION !', tier: 3, weight: 60 });
+      else if (!W.evo && lv(info.with)) pool.push({ type: 'evo', key, name: info.evo[0], text: info.evo[1], tag: 'ÉVOLUTION !', tier: 3, weight: 60 });
     }
     for (const key in POWERS) {
       const p = POWERS[key];
@@ -360,6 +379,11 @@
     apply(choice.list[i]); choice = null; hero.safe = Math.max(hero.safe, .8); hero.glow = .8;
     game.tone(400, 1200, .2, .2);
   }
+  // Une fusion est définitive : on la montre d'abord en entier.
+  function choose(i) {
+    if (!choice || choice.wait > 0 || !choice.list[i]) return;
+    if (choice.list[i].type === 'fusion') { choice.confirm = i; choice.wait = .25; game.tone(600, 900, .08, .1); } else pick(i);
+  }
   function reroll() {
     if (!choice || choice.wait > 0 || hero.rerolls <= 0) return;
     hero.rerolls--; choice.list = cards(); choice.wait = .25; game.tone(800, 400, .1, .15);
@@ -384,6 +408,11 @@
   }
 
   const CARD_Y = 158, CARD_H = 112;
+  const wrap = (c, text, width) => {
+    const rows = []; let line = '';
+    for (const word of text.split(' ')) { const next = line ? line + ' ' + word : word; if (line && c.measureText(next).width > width) { rows.push(line); line = word; } else line = next; }
+    rows.push(line); return rows;
+  };
   const clockText = () => `${Math.floor(clock / 60)}:${String(Math.floor(clock % 60)).padStart(2, '0')}`;
 
   /* ---------- Décor ---------- */
@@ -483,7 +512,7 @@
       hero = { x: 0, y: 0, hp: me.hp, max: me.hp, safe: 0, speed: 125 * me.speed, powers: {}, magic: {}, fused: {}, weapons, over: 0, rerolls: me.rerolls, face: 1, aim: 0, moving: false, energy: 0, breath: 0, kick: 0 };
       foes = []; shots = []; spits = []; blades = []; zones = []; missiles = []; booms = []; gems = []; items = []; sparks = []; texts = []; decals = []; bolts = []; corpses = []; flames = []; slashes = []; echoes = []; cuts = []; resonating = false;
       clock = 0; kills = 0; coins = 0; level = 1; xp = 0; choice = null; stick = null; keys = {}; spawnIn = .4; bossIn = 60; bossCount = 0; waveIn = 30; waves = 0; arena = null; banner = null; pack = null; shake = 0; grid = new Map(); bosses = 0; colosseAt = null;
-      MAGIE.reset(api); SORTS.reset(api);
+      MAGIE.reset(api); SORTS.reset(api); GRIMOIRE.reset(api);
       // Pas de temps mort : quelques zombies arrivent tout de suite.
       for (let i = 0; i < 9; i++) { const a = i / 9 * TAU + rand(-.2, .2), d = rand(230, 340); spawn('marcheur', { x: Math.cos(a) * d, y: Math.sin(a) * d }); }
     },
@@ -493,7 +522,7 @@
       clock += dt; hero.safe = Math.max(0, hero.safe - dt); hero.ouch = Math.max(0, (hero.ouch || 0) - dt); hero.glow = Math.max(0, (hero.glow || 0) - dt); shake = Math.max(0, shake - dt);
       let mx = (keys.ArrowRight || keys.KeyD ? 1 : 0) - (keys.ArrowLeft || keys.KeyA ? 1 : 0), my = (keys.ArrowDown || keys.KeyS ? 1 : 0) - (keys.ArrowUp || keys.KeyW ? 1 : 0);
       if (stick) { mx = (stick.x - stick.ox) / 40; my = (stick.y - stick.oy) / 40; }
-      const m = Math.max(1, Math.hypot(mx, my)), speed = hero.speed * (1 + .11 * lv('basket'));
+      const m = Math.max(1, Math.hypot(mx, my)), speed = hero.speed * (1 + .11 * lv('basket')) * GRIMOIRE.speed();
       hero.x += mx / m * speed * dt; hero.y += my / m * speed * dt;
       hero.moving = Math.hypot(mx, my) > .15;
       if (mx) hero.face = Math.sign(mx);
@@ -501,6 +530,7 @@
       hero.kick = Math.max(0, hero.kick - dt); hero.breath = Math.max(0, hero.breath - dt);
       MAGIE.update(dt, hero.moving ? { x: mx / m, y: my / m } : { x: 0, y: 0 });
       SORTS.update(dt, shots);
+      GRIMOIRE.update(dt, hero.moving ? { x: mx / m, y: my / m } : { x: 0, y: 0 });
       const tempo = MAGIE.slow(), et = dt * tempo;
       if (lv('regen')) heal(.7 * lv('regen') * dt);
       if (me.regen) heal(me.regen * dt);
@@ -621,10 +651,11 @@
           MAGIE.hit(f, s);
           if (lv('givre')) f.slow = .5 + .4 * lv('givre');
           if (lv('brasier') || s.burn) { f.burn = 2; f.burnDmg = s.dmg * .2 * Math.max(1, lv('brasier')); }
-          hurt(f, s.dmg, s.burn ? '#ff8a34' : undefined);
+          const crit = hurt(f, s.dmg, s.burn ? '#ff8a34' : undefined);
+          GRIMOIRE.hit(f, s, crit);
           if (!s.noSplit && !s.magic && lv('instabilite') && Math.random() < .07 * lv('instabilite')) for (const d of [-.8, .8]) bullet(f.x, f.y, Math.atan2(s.vy, s.vx) + d, { dmg: s.dmg * .5, color: '#ffb347', magic: true, noSplit: true, pierce: 0, bounce: 0, life: .5 });
           const next = s.bounce > 0 && closest(f.x, f.y, 170, s.seen);
-          if (next) { s.bounce--; const a = Math.atan2(next.y - s.y, next.x - s.x); s.vx = Math.cos(a) * 400; s.vy = Math.sin(a) * 400; s.life = .6; s.dmg *= .75; }
+          if (next) { GRIMOIRE.bounced(f, next, s); s.bounce--; const a = Math.atan2(next.y - s.y, next.x - s.x); s.vx = Math.cos(a) * 400; s.vy = Math.sin(a) * 400; s.life = .6; s.dmg *= .75; }
           else if (s.pierce > 0) s.pierce--; else s.life = 0;
         }
       }
@@ -644,7 +675,8 @@
         if (b.back) { b.a = Math.atan2(hero.y - b.y, hero.x - b.x); if (Math.hypot(hero.x - b.x, hero.y - b.y) < 16) b.gone = true; }
         const v = b.back ? 340 : 360 * (1 - b.t);
         b.x += Math.cos(b.a) * v * dt; b.y += Math.sin(b.a) * v * dt;
-        for (const f of near(b.x, b.y, 60)) if (!b.seen.has(f) && Math.hypot(f.x - b.x, f.y - b.y) < f.r + 15) { b.seen.add(f); hurt(f, b.dmg); }
+        GRIMOIRE.boomerang(b);
+        for (const f of near(b.x, b.y, 60)) if (!b.seen.has(f) && Math.hypot(f.x - b.x, f.y - b.y) < f.r + 15 + (b.fed || 0) * 4) { b.seen.add(f); hurt(f, b.dmg); }
       }
       booms = booms.filter(b => !b.gone && b.t < 4);
       for (const s of missiles) {
@@ -658,10 +690,11 @@
         z.life -= dt;
         if (z.type === 'feu' && (z.tick -= dt) <= 0) { z.tick = .4; for (const f of near(z.x, z.y, z.r + 45)) if (Math.hypot(f.x - z.x, f.y - z.y) < z.r + f.r * .5) hurt(f, z.dmg); }
       }
+      for (const z of zones) if (z.life <= 0 && z.type === 'feu') GRIMOIRE.poolEnded(z);
       zones = zones.filter(z => z.life > 0);
       for (const s of spits) {
         s.x += s.vx * et; s.y += s.vy * et; s.life -= et;
-        if (Math.hypot(hero.x - s.x, hero.y - s.y) < 15) { wound(s.dmg); s.life = 0; }
+        if (s.life > 0 && Math.hypot(hero.x - s.x, hero.y - s.y) < 15) { if (!GRIMOIRE.blocks()) wound(s.dmg); s.life = 0; }
       }
       spits = spits.filter(s => s.life > 0);
       foes = foes.filter(f => !f.dead);
@@ -699,10 +732,15 @@
     },
     down(x, y) {
       if (choice) {
-        if (choice.info) { choice.info = null; return; }
+        if (choice.info) { if (choice.page + 1 < choice.pages) choice.page++; else choice.info = null; return; }
+        if (choice.confirm !== undefined) {
+          if (x > 60 && x < 300 && y > 470 && y < 518) pick(choice.confirm);
+          else if (x > 60 && x < 300 && y > 526 && y < 568) choice.confirm = undefined;
+          return;
+        }
         const base = baseKeys(hero.weapons, hero.fused);
-        for (const [rowY, keys, extra] of [[ROW_A, [...base, ...actives(hero.weapons, hero.magic, hero.fused)], base.length], [ROW_P, passives(hero.powers, hero.magic, hero.fused), 0]]) if (Math.abs(y - rowY) < 21) { const cell = cellWidth(extra), i = Math.floor((x - 180) / cell + (SLOTS + extra) / 2); if (keys[i]) choice.info = keys[i]; return; }
-        if (y >= CARD_Y && y < CARD_Y + CARD_H * 3 && x > 14 && x < 346) pick(Math.floor((y - CARD_Y) / CARD_H));
+        for (const [rowY, keys, extra] of [[ROW_A, [...base, ...actives(hero.weapons, hero.magic, hero.fused)], base.length], [ROW_P, passives(hero.powers, hero.magic, hero.fused), 0]]) if (Math.abs(y - rowY) < 21) { const cell = cellWidth(extra), i = Math.floor((x - 180) / cell + (SLOTS + extra) / 2); if (keys[i]) { choice.info = keys[i]; choice.page = 0; } return; }
+        if (y >= CARD_Y && y < CARD_Y + CARD_H * 3 && x > 14 && x < 346) choose(Math.floor((y - CARD_Y) / CARD_H));
         else if (y > 502 && y < 556 && x > 90 && x < 270) reroll();
         return;
       }
@@ -718,7 +756,7 @@
       if (d > 45) { stick.ox = x - (x - stick.ox) / d * 45; stick.oy = y - (y - stick.oy) / d * 45; }
     },
     up() { stick = null; },
-    press(code) { keys[code] = true; if (code.startsWith('Digit')) pick(+code[5] - 1); if (code === 'KeyR') reroll(); if (code === 'Space' && !choice) MAGIE.blink(); },
+    press(code) { keys[code] = true; if (code.startsWith('Digit')) choose(+code[5] - 1); if (code === 'KeyR') reroll(); if (code === 'Space' && !choice) MAGIE.blink(); },
     release(code) { if (keys) keys[code] = false; },
     draw(c) {
       const { x, y, w, h } = game.view;
@@ -730,7 +768,7 @@
       const disc = (px, py, r, fill, line) => { c.fillStyle = fill; c.beginPath(); c.arc(px, py, r, 0, TAU); c.fill(); if (line) { c.strokeStyle = '#12061f'; c.lineWidth = line; c.stroke(); } };
       const seen = o => Math.abs(o.x - hero.x - 0) < w / 2 + 60 && Math.abs(o.y - hero.y) < h / 2 + 60;
       for (const d of decals) { const age = clock - d.born; if (age > 6) continue; c.globalAlpha = .45 * (1 - age / 6); c.fillStyle = '#5a1420'; c.beginPath(); c.ellipse(d.x, d.y, d.r, d.r * .4, 0, 0, TAU); c.fill(); c.globalAlpha = 1; }
-      MAGIE.drawGround(c); SORTS.drawGround(c);
+      MAGIE.drawGround(c); SORTS.drawGround(c); GRIMOIRE.drawGround(c);
       for (const z of zones) {
         if (z.type === 'feu') {
           disc(z.x, z.y, z.r, '#ff6b3544');
@@ -796,7 +834,7 @@
         else { if (s.trail) { c.strokeStyle = s.color + '88'; c.lineWidth = s.r; c.beginPath(); c.moveTo(s.x - s.vx * .06, s.y - s.vy * .06); c.lineTo(s.x, s.y); c.stroke(); } disc(s.x - s.vx * .018, s.y - s.vy * .018, s.r * .7, s.color + '66'); disc(s.x, s.y, s.r, s.color, 1.5); }
       }
       for (const s of spits) disc(s.x, s.y, 7 + Math.sin(clock * 20) * 1, '#a3e635', 2.5);
-      for (const b of booms) icon(c, 'boomerang', b.x, b.y, 34, clock * 22);
+      for (const b of booms) icon(c, 'boomerang', b.x, b.y, 34 + (b.fed || 0) * 7, clock * 22);
       for (const s of missiles) icon(c, 'missile', s.x, s.y, 24, s.a + Math.PI / 2);
       for (const b of blades) icon(c, 'scies', b.x, b.y, 30, clock * 14);
       if (!hero.ouch || Math.floor(hero.ouch * 14) % 2) {
@@ -823,7 +861,7 @@
         for (let i = 0; i < 10; i++) disc(hero.x + Math.cos(i * 2.4) * (18 + i % 3 * 8), hero.y + 18 - k * (50 + i % 4 * 14), 3.5, i % 2 ? '#fff3c4' : '#ffd23f');
         c.globalAlpha = 1;
       }
-      MAGIE.drawOver(c); SORTS.drawOver(c);
+      MAGIE.drawOver(c); SORTS.drawOver(c); GRIMOIRE.drawOver(c);
       // cône de feu et coups de sabre
       for (const p of flames) { const k = p.t / p.max; c.globalAlpha = 1 - k * k; disc(p.x, p.y, 4 + k * 11, k < .3 ? (p.blue ? '#e8fbff' : '#fff3a0') : k < .65 ? (p.blue ? '#4ddcff' : '#ff9d2e') : (p.blue ? '#2b6fc9' : '#d9361f')); }
       c.globalAlpha = 1;
@@ -910,12 +948,10 @@
           c.fillStyle = color; c.font = '12px "Lilita One", sans-serif'; c.fillText(card.tag, 106, top + 25);
           c.fillStyle = '#fff'; c.font = '20px "Lilita One", sans-serif'; c.fillText(card.name, 106, top + 50, 224);
           c.fillStyle = '#dcdcf0'; c.font = '12.5px "Lilita One", sans-serif';
-          let line = '', row = 0;
-          for (const word of card.text.split(' ')) {
-            const next = line ? line + ' ' + word : word;
-            if (line && c.measureText(next).width > 222) { c.fillText(line, 106, top + 70 + row++ * 16); line = word; } else line = next;
-          }
-          c.fillText(line, 106, top + 70 + row * 16);
+          const body = card.type === 'fusion' ? `${MAGIE.FUSIONS[card.key].need.map(partName).join(' + ')}. Touche pour voir.` : card.text;
+          let size = 12.5, rows = wrap(c, body, 222);
+          while (rows.length > 2 && size > 9) { c.font = `${size -= .5}px "Lilita One", sans-serif`; rows = wrap(c, body, 222); }
+          rows.forEach((r, k) => c.fillText(r, 106, top + 68 + k * (size + 2.5)));
           c.globalAlpha = 1;
         });
         c.fillStyle = hero.rerolls ? '#ffcf45' : '#5b5470'; c.strokeStyle = '#111024'; c.lineWidth = 4;
@@ -930,15 +966,38 @@
           c.fillStyle = '#34344f'; c.strokeStyle = d.special ? '#ffcf45' : '#111024'; c.lineWidth = 3; c.beginPath(); c.roundRect(24, 110, 312, 420, 16); c.fill(); c.stroke();
           icon(c, d.key, 180, 165, 70); game.text(d.name, 180, 228, 24); game.text('★'.repeat(d.level) + '☆'.repeat(d.max - d.level), 180, 254, 18, '#ffd23f');
           c.textAlign = 'left'; c.font = '13px "Lilita One", sans-serif';
-          let ly = 284;
+          // Les textes longs se répartissent sur plusieurs pages.
+          const pages = [[]]; let ly = 284;
           for (const text of d.lines) {
-            let line = '';
-            c.fillStyle = '#dcdcf0';
-            for (const word of text.split(' ')) { const next = line ? line + ' ' + word : word; if (line && c.measureText(next).width > 276) { c.fillText(line, 42, ly); ly += 16; line = word; } else line = next; }
-            c.fillText(line, 42, ly); ly += 23;
-            if (ly > 505) break;
+            const rows = wrap(c, text, 276);
+            if (ly + (rows.length - 1) * 16 > 515) { pages.push([]); ly = 284; }
+            for (const r of rows) { pages[pages.length - 1].push([r, ly]); ly += 16; }
+            ly += 7;
           }
-          game.text('Touche pour fermer', 180, 558, 14, '#ffcf45');
+          choice.pages = pages.length;
+          c.fillStyle = '#dcdcf0';
+          for (const [r, at] of pages[Math.min(choice.page || 0, pages.length - 1)]) c.fillText(r, 42, at);
+          game.text((choice.page || 0) + 1 < pages.length ? `Touche pour la suite (${(choice.page || 0) + 1}/${pages.length})` : 'Touche pour fermer', 180, 558, 14, '#ffcf45');
+        }
+        if (choice.confirm !== undefined) {
+          const card = choice.list[choice.confirm], F = MAGIE.FUSIONS[card.key];
+          const after = { ...hero.fused, [card.key]: true }, gone = used(after);
+          const lost = Object.entries(MAGIE.FUSIONS).filter(([id, f]) => !after[id] && f.need.some(n => F.need.some(m => m[1] === n[1]))).map(([, f]) => f.name);
+          const a0 = actives(hero.weapons, hero.magic, hero.fused).length, a1 = actives(hero.weapons, hero.magic, after).length;
+          const p0 = passives(hero.powers, hero.magic, hero.fused).length, p1 = passives(hero.powers, hero.magic, after).length;
+          c.fillStyle = '#0b0818f2'; c.fillRect(-x, -y, w, h);
+          c.fillStyle = '#5a3420'; c.strokeStyle = '#ffcf45'; c.lineWidth = 3; c.beginPath(); c.roundRect(24, 84, 312, 370, 16); c.fill(); c.stroke();
+          icon(c, card.key, 180, 140, 78); game.text(F.name, 180, 208, 23);
+          c.textAlign = 'center'; c.font = '13px "Lilita One", sans-serif';
+          let ly = 232;
+          const block = (text, color) => { c.fillStyle = color; for (const r of wrap(c, text, 280)) { c.fillText(r, 180, ly); ly += 16; } ly += 8; };
+          block(F.need.map(partName).join(' + '), '#ffcf45');
+          block(F.text, '#fff');
+          block(`Places : actives ${a0} > ${a1}, passives ${p0} > ${p1}. Les effets des deux restent.`, '#b0f247');
+          if (lost.length) block(`Tu ne pourras plus faire : ${lost.join(', ')}.`, '#ff9e9e');
+          c.fillStyle = '#b0f247'; c.strokeStyle = '#111024'; c.lineWidth = 4; c.beginPath(); c.roundRect(60, 472, 240, 44, 12); c.fill(); c.stroke();
+          c.fillStyle = '#34344f'; c.beginPath(); c.roundRect(60, 528, 240, 38, 12); c.fill(); c.stroke();
+          game.text('FUSIONNER', 180, 502, 21, '#fff'); game.text('Retour', 180, 553, 16, '#fff');
         }
       }
     }
@@ -960,6 +1019,6 @@
   const keepNow = () => { if (game.mode === 'run' || game.mode === 'pause') keepRun(); };
   addEventListener('pagehide', keepNow);
   document.addEventListener('visibilitychange', () => { if (document.hidden) keepNow(); });
-  window.SURVIE = { history, bossName: k => KINDS[k]?.name || k, finish, describe, baseKeys, actives, passives, cards, WEAPONS, POWERS, get counts() { return { shots: shots.length, flames: flames.length, corpses: corpses.length, ...SORTS.counts }; }, give: (type, key, n = 1) => { for (let i = 0; i < n; i++) apply({ type, key }); }, get state() { return { hero, foes, shots, gems, items, kills, level, clock, choice, coins, arena, banner, mode: game.mode }; }, pick, keys: () => keys, step: dt => rules.step(dt) };
+  window.SURVIE = { choose, history, bossName: k => KINDS[k]?.name || k, finish, describe, baseKeys, actives, passives, cards, WEAPONS, POWERS, get counts() { return { shots: shots.length, flames: flames.length, corpses: corpses.length, ...SORTS.counts, grimoire: GRIMOIRE.counts }; }, give: (type, key, n = 1) => { for (let i = 0; i < n; i++) apply({ type, key }); }, get state() { return { hero, foes, shots, gems, items, kills, level, clock, choice, coins, arena, banner, mode: game.mode }; }, pick, keys: () => keys, step: dt => rules.step(dt) };
   game.start();
 })();

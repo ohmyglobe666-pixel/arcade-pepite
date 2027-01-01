@@ -189,10 +189,11 @@ window.META = (() => {
     },
     grimoire: () => ['Grimoire', [
       txt('p', 'Monte les deux ingrédients au maximum : la fusion apparaît à la montée de niveau suivante.', 'center soft'),
+      txt('p', `${Object.keys(MAGIE.FUSIONS).length} fusions. Une fusion est définitive.`, 'center gold'),
       ...Object.entries(MAGIE.FUSIONS).map(([key, f]) => el('div', 'box line', icon(key, 58), el('div', '', txt('h3', f.name),
-        txt('p', f.need.map(([type, k]) => type === 's' ? `${MAGIE.SKILLS[k].name} 5` : type === 'w' ? `${SURVIE.WEAPONS[k].name} 5` : `${SURVIE.POWERS[k].name} max`).join('  +  '), 'gold'), txt('p', f.text, 'soft')))),
+        txt('p', f.need.map(recipePart).join('  +  '), 'gold'), txt('p', f.text, 'soft')))),
       txt('h2', `Les ${Object.keys(MAGIE.SKILLS).length} pouvoirs magiques`, 'center'),
-      ...Object.entries(MAGIE.SKILLS).map(([key, s]) => el('details', 'box', el('summary', '', icon(key, 34), txt('span', s.name)), ...s.levels.map((l, i) => txt('p', `${i + 1}. ${l}`, 'soft')))),
+      ...Object.entries(MAGIE.SKILLS).map(([key, s]) => el('details', 'box', el('summary', '', icon(key, 34), txt('span', s.name)), ...s.levels.map((l, i) => txt('p', `${i + 1}. ${l}`, 'soft')), ...Object.values(MAGIE.FUSIONS).filter(f => f.need.some(n => n[1] === key)).map(f => txt('p', `Fusion ${f.name} : ${f.need.map(recipePart).join(' + ')}`, 'gold')))),
       btn('ghost', () => go('combat'), '‹ Retour')
     ]],
     equip: () => ['Équipement', [
@@ -263,13 +264,15 @@ window.META = (() => {
         return btn('cell' + (d.special ? ' special' : '') + (picked === d.key ? ' on' : ''), () => { picked = picked === d.key ? null : d.key; render(); }, icon(d.key, 32), txt('small', '★'.repeat(d.level)));
       })));
     const d = picked && SURVIE.describe(picked, run);
-    const goals = Object.entries(run.weapons).filter(([k, w]) => !w.evo && [...SURVIE.baseKeys(run.weapons, run.fused), ...SURVIE.actives(run.weapons, run.magic, run.fused)].includes(k)).map(([k, w]) => { const info = SURVIE.WEAPONS[k]; return txt('p', `${info.evo[0]} : ${info.name} ${w.lv}/5 ${run.powers[info.with] ? '+ ' + SURVIE.POWERS[info.with].name + ' (acquis)' : '+ ' + SURVIE.POWERS[info.with].name}`, 'soft'); });
+    const goals = Object.entries(run.weapons).filter(([, w]) => !w.evo).map(([k, w]) => { const info = SURVIE.WEAPONS[k]; return txt('p', `${info.evo[0]} : ${info.name} ${w.lv}/5 ${run.powers[info.with] ? '+ ' + SURVIE.POWERS[info.with].name + ' (acquis)' : '+ ' + SURVIE.POWERS[info.with].name}`, 'soft'); });
     const base = SURVIE.baseKeys(run.weapons, run.fused);
     return [base.length ? row('DE BASE (hors des 8 places)', base, base.length) : null, row('ACTIVES', SURVIE.actives(run.weapons, run.magic, run.fused)), row('PASSIVES', SURVIE.passives(run.powers, run.magic, run.fused)),
       d ? el('div', 'box', el('div', 'line', icon(d.key, 54), el('div', '', txt('h3', d.name), txt('p', '★'.repeat(d.level) + '☆'.repeat(d.max - d.level), 'gold'))), ...d.lines.map(l => txt('p', l, 'soft'))) : txt('p', 'Touche une icône pour les détails.', 'center soft'),
       goals.length ? el('div', 'box', txt('h3', 'ÉVOLUTIONS À OBTENIR', 'gold'), ...goals) : null,
       ...Object.keys(run.fused).map(k => el('div', 'box line special', icon(k, 44), el('div', '', txt('h3', MAGIE.FUSIONS[k].name), txt('p', MAGIE.FUSIONS[k].text, 'soft'))))];
   }
+
+  const recipePart = ([type, k]) => type === 's' ? `${MAGIE.SKILLS[k].name} 5` : type === 'w' ? `${SURVIE.WEAPONS[k].name} 5` : `${SURVIE.POWERS[k].name} max`;
 
   function render() {
     if (!data) return;

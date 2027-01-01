@@ -1,6 +1,13 @@
 // Notes de mise à jour. À CHAQUE changement du jeu : ajouter une entrée EN HAUT de la liste (numéro + 1).
 (() => {
   const NOTES = [
+    [5, 'Mise à jour : le grand grimoire', [
+      '8 nouvelles compétences : Cloche fantôme, Brodeuse astrale, Marée inversée, Lanterne vorace, Ancre temporelle, Prisme brisé, Mue spectrale et Boussole maudite.',
+      '28 nouvelles fusions (44 en tout) : chaque arme, magie et pouvoir a au moins une recette.',
+      'Avant de fusionner, un écran montre le résultat, les places libérées et les fusions que tu perds.',
+      'Touche une icône en jeu : tes recettes, le partenaire qui manque et son niveau.',
+      'Une arme fusionnée peut encore évoluer.'
+    ]],
     [4, 'Mise à jour : survivants et entraînement', [
       'Chaque survivant a maintenant son talent : Léo les relances, Nina l’esquive, Bruno la protection, Sam les pièces.',
       '4 nouveaux survivants : Maya, Karim, Tina et Max.',

@@ -28,7 +28,7 @@ window.SORTS = (() => {
   const L = k => A.hero.magic[k] || 0;
   const F = k => !!A.hero.fused[k];
   const power = k => (L(k) >= 2 ? 1.4 : 1) * A.damage();
-  const ready = (key, every) => { if ((cd[key] ??= 1) > 0) return false; cd[key] = every * A.recharge(); return true; };
+  const ready = (key, every) => { if ((cd[key] ??= 1) > 0) return false; cd[key] = every * A.recharge(); window.GRIMOIRE?.cast(); return true; };
   const around = (p, r) => A.near(p.x, p.y, r + 45).filter(f => dist(f, p) < r + f.r);
   const ring = (x, y, r, color, life = .4) => { if (rings.length < 20) rings.push({ x, y, r, color, life, max: life }); };
   const ash = z => { if (fire.length < 50) fire.push(z); };

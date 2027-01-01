@@ -75,6 +75,14 @@ window.ART = (() => {
     blizzard: [['M44 4h12v26l23-13 6 10-23 14 23 13-6 11-23-13v40H44V52L21 65l-6-11 23-13-23-14 6-10 23 13Z', '#dff9ff'], [ring(50, 41, 13), '#4ab8f0']],
     possession: [[ring(32, 34, 18), '#ff6fb0'], ['M14 54h36l8 40H6Z', '#ff6fb0'], [ring(68, 34, 18), '#3b2a6e'], ['M50 54h36l8 40H42Z', '#3b2a6e'], [ring(62, 32, 4), '#ff6fb0'], [ring(74, 32, 4), '#ff6fb0']],
     arsenal: [[ring(50, 56, 36), '#a066ff'], [ring(50, 56, 22), '#1a162c'], ['M50 2l10 16-3 44H43l-3-44ZM14 20l18 6 20 34-10 6-24-30ZM86 20l-18 6-20 34 10 6 24-30Z', '#dff9ff']],
+    cloche: [['M50 8q26 0 28 34v26l10 14H12l10-14V42Q24 8 50 8Z', '#9be8d8'], [ring(50, 88, 8), '#fff'], ['M34 30q6-12 16-12v8q-7 2-10 10Z', '#fff']],
+    brodeuse: [['M50 40L8 10M50 40L92 10M50 60L8 92M50 60L92 92M46 50H6M54 50H94l0 4H54ZM10 8l38 30-4 6L6 14ZM90 8L52 38l4 6 38-30ZM6 88l38-32 4 6L12 94ZM94 88L56 56l-4 6 36 32Z', '#ffb3f0'], [ring(50, 52, 20), '#b0519c'], [ring(43, 46, 4), '#fff'], [ring(57, 46, 4), '#fff']],
+    maree: [['M4 66q10-46 48-52 30-2 36 22-10-14-24-8-14 8-4 22 8 10 22 4-6 26-34 26H4Z', '#5aa9ff'], ['M6 84q12-10 22 0t22 0 22 0 22 0v10q-12 8-22 0t-22 0-22 0-22 0Z', '#dff9ff']],
+    lanterne: [['M38 6h24v10H38Z', '#64748b'], ['M22 18h56l8 14H14Z', '#475569'], ['M24 32h52v46H24Z', '#ffb84d'], ['M16 78h68v14H16Z', '#475569'], ['M34 48l10 6-10 6ZM66 48l-10 6 10 6ZM38 66h24l-6 8-6-6-6 6Z', '#3b1d1a']],
+    ancre: [[ring(50, 16, 12), '#7fd4ff'], ['M44 26h12v56H44ZM28 38h44v10H28Z', '#7fd4ff'], ['M8 56l18 2-6 8q10 14 24 16v14Q16 90 14 68l-8 6ZM92 56l-18 2 6 8q-10 14-24 16v14q28-6 30-28l8 6Z', '#3a8fc4']],
+    prisme: [['M50 4L88 72H12Z', '#d6c2ff'], ['M50 4l8 40-16 28H12Z', '#a58bff'], ['M60 80l30 6-20 10ZM20 82l18 12-26 2Z', '#8ff3ff'], [ring(50, 52, 7), '#fff']],
+    mue: [['M50 6q32 8 34 40 0 34-34 48-34-14-34-48Q18 14 50 6Z', '#c8f7c5'], ['M50 20q20 6 22 28 0 22-22 32-22-10-22-32 2-22 22-28Z', '#1a162c'], ['M50 32q10 4 10 20 0 10-10 16-10-6-10-16 0-16 10-20Z', '#8be04a']],
+    boussole: [[ring(50, 50, 45), '#7a3b2e'], [ring(50, 50, 33), '#fff3d6'], ['M50 16l11 34H39Z', '#dc2626'], ['M50 84L39 50h22Z', '#475569'], [ring(50, 50, 6), '#ffcf45']],
     catalyseur: [['M38 8h24v26l22 46q6 14-10 14H26Q10 94 16 80l22-46Z', '#e5e7eb'], ['M28 62h44l10 22q2 6-6 6H24q-8 0-6-6Z', '#a3e635'], ['M34 4h32v10H34Z', '#64748b'], [ring(44, 74, 5), '#fff'], [ring(60, 80, 3), '#fff']],
     grimoire: [['M14 10h66q8 0 8 8v72H22q-8 0-8-8Z', '#6d28d9'], ['M22 74h66v16H22q-8 0-8-8t8-8Z', '#fff3d6'], [star(52, 42, 6, 22, 10), '#ffcf45'], [ring(52, 42, 6), '#4ddcff']],
     familier: [[ring(50, 66, 24), '#f59e0b'], [ring(20, 42, 12), '#f59e0b'], [ring(39, 24, 12), '#f59e0b'], [ring(61, 24, 12), '#f59e0b'], [ring(80, 42, 12), '#f59e0b'], [ring(50, 66, 10), '#fff3c4']],
@@ -111,7 +119,12 @@ window.ART = (() => {
     return cv;
   }
   function icon(c, name, x, y, size, angle = 0) {
-    const at = SHEET.indexOf(name);
+    const at = SHEET.indexOf(name), pair = at < 0 && !ICONS[name] && window.MAGIE?.FUSIONS[name]?.need;
+    if (pair) {   // fusion sans dessin à elle : les deux silhouettes se combinent
+      icon(c, pair[0][1], x - size * .15, y - size * .15, size * .74, angle);
+      icon(c, pair[1][1], x + size * .17, y + size * .17, size * .68, angle);
+      return;
+    }
     c.save(); c.translate(x, y); if (angle) c.rotate(angle);
     if (window.ARMES?.LIST[name]) { c.rotate(-.6); const k = size / (name === 'sniper' ? 58 : name === 'katana' || name === 'arc' || name === 'neant' ? 46 : 44); c.scale(k, k); c.translate(name === 'sniper' ? -13 : name === 'katana' ? -16 : -9, name === 'neant' ? 3 : 0); ARMES.draw(c, name, { time: .4 }); }
     else if (at >= 0) c.drawImage(atlas, at % 5 * 128, Math.floor(at / 5) * 128, 128, 128, -size / 2, -size / 2, size, size);
