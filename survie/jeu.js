@@ -807,6 +807,11 @@
         if (Math.sin(hero.aim) < -.5) inHand();
         c.save(); c.translate(hero.x, hy); if (hero.face < 0) c.scale(-1, 1); ART.survivor(c, 0, 0, me.look, step, 1.05); c.restore();
         if (Math.sin(hero.aim) >= -.5) inHand();
+        if (key === 'gatling' && W.heat > .05) {   // jauge de chaleur au-dessus du survivant
+          c.fillStyle = '#111024'; c.fillRect(hero.x - 20, hy - 34, 40, 7);
+          c.fillStyle = W.hot ? '#ff4d57' : W.heat > .7 ? '#ff8a34' : '#ffd23f'; c.fillRect(hero.x - 18, hy - 32.5, 36 * W.heat, 4);
+          if (W.hot) game.text('SURCHAUFFE', hero.x, hy - 39, 11, '#ff4d57');
+        }
       }
       if (hero.weapons.drone) for (const d of drones()) icon(c, 'drone', d.x, d.y, 22);
       if (hero.glow) {   // pouvoir pris : halo doré et étincelles qui montent

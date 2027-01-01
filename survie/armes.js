@@ -7,7 +7,7 @@ window.ARMES = (() => {
     blaster: { name: 'Blaster', text: 'Tire sur le plus proche', evo: ['Canon plasma', 'Tirs géants qui traversent tout'], with: 'degats', price: 0, uses: ALL },
     pompe: { name: 'Fusil à pompe', text: 'Une gerbe de plombs en éventail', evo: ['Souffle de braise', 'Plus de plombs, qui enflamment'], with: 'brasier', price: 0, uses: ALL },
     sniper: { name: 'Sniper', text: 'Lent, très puissant, traverse les rangs', evo: ['Rail céleste', 'Traverse tout, dégâts doublés'], with: 'critique', price: 260, uses: ['multi', 'arriere', 'cotes', 'perce'] },
-    gatling: { name: 'Gatling', text: 'Accélère tant qu’elle tire', evo: ['Tempête d’acier', 'Deux canons à pleine vitesse'], with: 'cadence', price: 300, uses: ALL },
+    gatling: { name: 'Gatling', text: 'Accélère en tirant, puis surchauffe', evo: ['Tempête d’acier', 'Deux canons à pleine vitesse'], with: 'cadence', price: 300, uses: ALL },
     flammes: { name: 'Lance-flammes', text: 'Un cône de feu continu', evo: ['Feu bleu', 'Cône plus large et plus long'], with: 'coeur', price: 180, uses: [] },
     tesla: { name: 'Canon Tesla', text: 'Des arcs qui sautent de zombie en zombie', evo: ['Surtension', 'Deux arcs, beaucoup plus de rebonds'], with: 'perce', price: 220, uses: ['perce'] },
     katana: { name: 'Katana', text: 'De grands coups tout autour de toi', evo: ['Lame fantôme', 'Portée énorme et croissants volants'], with: 'basket', price: 80, uses: [] },
@@ -31,7 +31,13 @@ window.ARMES = (() => {
     const h = g.hero, n = W.lv, evo = W.evo;
     const evoW = key === 'katana' && evo ? 130 : key === 'flammes' && evo ? 185 : RANGE[key] + (key === 'katana' || key === 'flammes' ? n * 7 : 0);
     const t = g.closest(h.x, h.y, evoW);
-    if (key === 'gatling') W.spin = Math.max(0, Math.min(1, (W.spin || 0) + (t ? dt / 3.2 : -dt)));
+    if (key === 'gatling') {
+      // Surchauffe : après 6 s de tir (9 s une fois évoluée), elle doit refroidir 2,5 s.
+      W.heat = Math.max(0, Math.min(1, (W.heat || 0) + (W.hot ? -dt / 2.5 : t ? dt / (evo ? 9 : 6) : -dt / 2)));
+      if (W.heat >= 1) W.hot = true; else if (W.heat <= 0) W.hot = false;
+      W.spin = Math.max(0, Math.min(1, (W.spin || 0) + (t && !W.hot ? dt / 3.2 : -dt)));
+      if (W.hot) return;
+    }
     if (!t || W.cd > 0) return;
     const a = Math.atan2(t.y - h.y, t.x - h.x), haste = g.haste(), boost = g.boost();
     const dmg = v => v * g.damage() * boost;

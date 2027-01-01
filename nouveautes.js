@@ -4,6 +4,7 @@
     [3, 'Mise à jour : la mitrailleuse se calme', [
       'Portails : ne copient plus qu’un de tes tirs sur deux, moins fort, et plus les tirs des clones.',
       'Gatling : environ 13 % de dégâts en moins.',
+      'Gatling : elle surchauffe après quelques secondes de tir et doit refroidir (jauge au-dessus du survivant).',
       'Instabilité : les tirs se divisent moins souvent.'
     ]],
     [2, 'Mise à jour : mes parties', [
