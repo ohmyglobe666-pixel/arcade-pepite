@@ -577,7 +577,7 @@
       }
       if (arena) {
         arena.t += dt;
-        if (!arena.angry && arena.t > 30) {   // tourner en rond ne suffit plus
+        if (!arena.angry && arena.t > 60) {   // tourner en rond ne suffit plus
           arena.angry = true; arena.boss.speed *= 1.45;
           banner = { title: 'IL S’ÉNERVE !', text: 'Les zombies reviennent', color: '#ff2d55', life: 2.4 }; game.tone(120, 60, .8, .3, 'sawtooth');
         }

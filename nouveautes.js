@@ -1,6 +1,9 @@
 // Notes de mise à jour. À CHAQUE changement du jeu : ajouter une entrée EN HAUT de la liste (numéro + 1).
 (() => {
   const NOTES = [
+    [6, 'Mise à jour : les boss patientent', [
+      'Un boss s’énerve maintenant après 60 secondes de combat au lieu de 30 : les zombies reviennent plus tard.'
+    ]],
     [5, 'Mise à jour : le grand grimoire', [
       '8 nouvelles compétences : Cloche fantôme, Brodeuse astrale, Marée inversée, Lanterne vorace, Ancre temporelle, Prisme brisé, Mue spectrale et Boussole maudite.',
       '28 nouvelles fusions (44 en tout) : chaque arme, magie et pouvoir a au moins une recette.',
