@@ -1,6 +1,17 @@
 // Notes de mise à jour. À CHAQUE changement du jeu : ajouter une entrée EN HAUT de la liste (numéro + 1).
 (() => {
   const NOTES = [
+    [8, 'Forge des Mondes : sac protégé, progression plus longue', [
+      'Sac : un objet n’est plus jamais recyclé deux fois, et le sac ne dépasse plus 40.',
+      'Les objets verrouillés ou gardés par tes filtres ne sont pas recyclés tout seuls. Sac plein d’objets protégés : la forge auto s’arrête.',
+      'Travaux de la forge bien plus longs : de 30 secondes au début jusqu’à 2 jours et demi (environ un mois en tout). Les finir en gemmes coûte moins cher.',
+      'Recherches plus longues : de 1 minute à 12 heures selon leur place dans la branche.',
+      'La durée s’affiche avant de lancer. Les travaux et recherches déjà commencés gardent leur durée.',
+      'Nouveau : 5 montures à dresser (Progrès, Monture).',
+      'Nouveau : l’ascension, pour recommencer avec des bonus permanents (Progrès, Ascension).',
+      'Nouveau : ligues de 6 jours dans l’arène, du Bronze au Diamant.',
+      'Nouveau : les clans, avec un thème par jour et des récompenses chaque semaine (Progrès, Clan).'
+    ]],
     [7, 'Nouveau jeu : Territoire', [
       'Trace des boucles pour capturer la carte, et coupe la ligne des rivaux avant qu’ils coupent la tienne.',
       '3 bonus à ramasser : Vitesse, Bouclier et Gel. Les rivaux sont de plus en plus nombreux et rapides.'

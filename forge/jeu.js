@@ -50,7 +50,7 @@ window.G = (() => {
     S.gold += gold; S.seen = now;
     if (away > 2 && (gold || done.length)) back = { minutes: Math.round(away), gold, done: done.map(d => d.name) };
   }
-  const save = () => { S.seen = Date.now(); try { localStorage.setItem(KEY, JSON.stringify(S)); localStorage.setItem('forge-record', S.best); } catch {} };
+  const save = () => { S.seen = Date.now(); try { localStorage.setItem(KEY, JSON.stringify(S)); localStorage.setItem('forge-record', Math.max(S.best, S.record || 0)); } catch {} };
   function reset() { try { localStorage.removeItem(KEY); localStorage.removeItem('forge-record'); } catch {} S = fresh(); newDay(); campaign(); }
   function newDay() {
     const today = new Date().toLocaleDateString('fr-CA');
@@ -60,6 +60,7 @@ window.G = (() => {
     S.day.got[key] = (S.day.got[key] || 0) + n;
     const all = { kills: 'allKills', forged: 'allForged', bosses: 'allBosses', trials: 'allTrials' }[key];
     if (all) S.count[all] += n;
+    window.CLAN?.add(S, key, n);
   };
   const reward = r => {
     const essence = P.research(S).essenceGain || 0;
@@ -85,7 +86,7 @@ window.G = (() => {
     const cost = segCost();
     if (S.up || S.gold < cost) return false;
     S.gold -= cost; S.seg++;
-    if (S.seg >= 10) { const now = Date.now(); S.seg = 0; S.up = { to: S.level + 1, start: now, end: now + buildTime(S.level + 1) * 1000 }; }
+    if (S.seg >= 10) { const now = Date.now(); S.seg = 0; const total = buildTime(S.level + 1) * 1000; S.up = { to: S.level + 1, start: now, end: now + total, total }; }
     return true;
   }
   function checkUpgrade() {
@@ -96,9 +97,10 @@ window.G = (() => {
     if (!S.up || !(S.boost[kind] > 0)) return false;
     S.boost[kind]--; S.up.end -= BOOSTS[kind][1] * 60000; checkUpgrade(); save(); return true;
   }
+  const buildSkip = () => S.up ? Math.max(1, Math.ceil((S.up.end - Date.now()) / 60000 / 12)) : 0;
   function finishUpgrade() {
     if (!S.up) return false;
-    const cost = P.skipCost(S.up); if (S.gems < cost) return false;
+    const cost = buildSkip(); if (S.gems < cost) return false;
     S.gems -= cost; S.up.end = Date.now(); checkUpgrade(); save(); return true;
   }
   const give = (kind, n = 1) => { S.boost[kind] = (S.boost[kind] || 0) + n; };
@@ -138,25 +140,45 @@ window.G = (() => {
     if (Math.random() * 100 >= talent('saveHammer') + (P.research(S).saveHammer || 0)) S.hammers--;
     const item = craft(), id = itemKey(item.slot, item.era, item.v), first = !S.found[id];
     S.found[id] = 1; bump('forged');
+    if (first) item.first = true;
     return { item, first };
   }
-  function equip(item) {
-    const old = S.gear[item.slot];
+  /* ---------- Sac : un objet n'est jamais recyclé deux fois, et le sac ne dépasse jamais 40 ---------- */
+  const worn = item => S.gear[item.slot]?.id === item.id;
+  // Protégé : verrouillé, ou recherché par les filtres de la forge auto.
+  const guarded = item => item.lock || P.wanted(S, item, item.first);
+  const room = () => S.bag.length < BAG || (S.bag.length === BAG && S.bag.some(i => !guarded(i)));
+  function recycle(item) {
+    if (!item || item.gone || item.lock || worn(item)) return false;
+    item.gone = true;
+    S.gold += sellPrice(item); S.mats += sellMats(item); S.bag = S.bag.filter(i => i.id !== item.id);
+    return true;
+  }
+  // Sac plein : le moins bon objet non protégé du sac part au recyclage. Aucun ? L'objet n'entre pas.
+  function stash(item) {
+    if (item.gone || worn(item)) return false;
+    if (S.bag.some(i => i.id === item.id)) return true;
+    if (!room()) return false;
+    if (S.bag.length >= BAG) recycle(S.bag.filter(i => !guarded(i)).sort((a, b) => a.era - b.era || a.lvl - b.lvl)[0]);
+    S.bag.push(item);
+    return true;
+  }
+  // keepOld à false : l'ancien équipement est recyclé directement, sans passer par le sac.
+  function equip(item, keepOld = true) {
+    if (item.gone || worn(item)) return false;
+    const old = S.gear[item.slot], inBag = S.bag.some(i => i.id === item.id), drop = old && !keepOld && !guarded(old);
+    if (old && !drop && !inBag && !room()) return false;
     S.bag = S.bag.filter(i => i.id !== item.id);
     S.gear[item.slot] = item;
-    if (old) stash(old);
+    // Depuis le sac, c'est un échange : le nombre d'objets ne change pas.
+    if (old) { if (drop) recycle(old); else if (inBag) S.bag.push(old); else stash(old); }
     if (B) { const max = stats().hp; B.hero.hp = Math.min(max, B.hero.hp + Math.max(0, max - B.hero.max)); B.hero.max = max; }
-  }
-  function recycle(item) { S.gold += sellPrice(item); S.mats += sellMats(item); S.bag = S.bag.filter(i => i.id !== item.id); }
-  // Sac plein : le moins bon objet non verrouillé part au recyclage.
-  function stash(item) {
-    S.bag.push(item);
-    while (S.bag.length > BAG) { const worst = S.bag.filter(i => !i.lock).sort((a, b) => a.era - b.era || a.lvl - b.lvl)[0]; if (!worst) break; recycle(worst); }
+    return true;
   }
   const upCost = item => Math.round(8 * (item.up + 1) * (1 + item.era) * (1 - (P.research(S).upDiscount || 0) / 100));
   function improve(item) { const c = upCost(item); if (item.up >= 10 || S.mats < c) return false; S.mats -= c; item.up++; return true; }
   function craftArtifact() {
-    if (S.frags < 50) return null;
+    if (S.frags < 50 || !room()) return null;
     S.frags -= 50;
     const best = odds().reduce((b, v, i, a) => v > a[b] ? i : b, 0), item = craft(Math.min(9, Math.max(1, best + 1)), 'artefact');
     S.found[itemKey(item.slot, item.era, item.v)] = 1; stash(item);
@@ -263,7 +285,7 @@ window.G = (() => {
       emit('result', { won: waves >= 5, title: 'Survie terminée', text: `${waves} vagues · record ${S.survival}`, got });
     } else if (b.mode === 'arena') {
       const [, , points, tokens] = RIVALS[b.rank], got = won ? reward({ tokens }) : {};
-      S.arena = Math.max(0, S.arena + (won ? points : -15)); if (won) bump('trials');
+      S.arena = Math.max(0, S.arena + (won ? points : -15)); window.MONDE?.fought(won, b.rank); if (won) bump('trials');
       emit('result', { won, title: won ? 'Victoire' : 'Défaite', text: `Cote d’arène : ${S.arena}`, got });
     } else if (b.mode === 'event') {
       const got = won ? reward({ gems: 15, frags: 15, tokens: 20 }) : {};
@@ -397,11 +419,11 @@ window.G = (() => {
   }
   const points = () => S.hero - 1 - Object.values(S.talents).reduce((a, b) => a + b, 0);
   function learn(key) { if (points() < 1 || (S.talents[key] || 0) >= 10) return false; S.talents[key] = (S.talents[key] || 0) + 1; return true; }
-  const skillSlots = () => S.best >= 30 ? 3 : S.best >= 8 ? 2 : 1;
+  const skillSlots = () => { const top = Math.max(S.best, S.record || 0); return top >= 30 ? 3 : top >= 8 ? 2 : 1; };
   const skillCost = key => Math.round(15 * (S.skills[key] || 0) ** 1.7) || 30;
   function buySkill(key) {
     const def = SKILLS.find(s => s[0] === key), cost = skillCost(key);
-    if (S.best < def[3] || S.essence < cost || (S.skills[key] || 0) >= 20) return false;
+    if (Math.max(S.best, S.record || 0) < def[3] || S.essence < cost || (S.skills[key] || 0) >= 20) return false;
     S.essence -= cost; S.skills[key] = (S.skills[key] || 0) + 1; return true;
   }
   function toggleSkill(key) {
@@ -417,7 +439,7 @@ window.G = (() => {
     return got;
   }
   const measure = key => key === 'worn' ? Object.keys(S.gear).length : key === 'topEra' ? Math.max(-1, ...Object.keys(S.found).map(id => +id.match(/\d+$/)[0]))
-    : key === 'found' ? found() : key in S.count ? S.count[key] : S[key];
+    : key === 'found' ? found() : key in S.count ? S.count[key] : key === 'best' ? Math.max(S.best, S.record || 0) : S[key];
   function claimDaily(q) { const [id, , key, goal, r] = q; if (S.day.claimed.includes(id) || (S.day.got[key] || 0) < goal) return null; S.day.claimed.push(id); give('m5'); return reward(r); }
   function claimStory() { const q = STORY[S.story]; if (!q || measure(q[1]) < q[2]) return null; S.story++; return reward(q[3]); }
   const medal = i => { const [, key, steps] = ACHIEVEMENTS[i], rank = S.medals[i] || 0; return { rank, goal: steps[rank], have: measure(key), gems: (rank + 1) * 10 }; };
@@ -440,11 +462,12 @@ window.G = (() => {
     if (!S.auto || (autoWait -= dt) > 0) return;
     autoWait = .6 / (1 + (P.research(S).autoSpeed || 0) / 100);
     for (let i = 0; i < S.batch; i++) {
+      if (!room()) { S.auto = false; emit('toast', { text: 'Forge auto arrêtée : sac plein d’objets protégés' }); emit('dirty', {}); return; }
       const r = strike();
       if (!r) return;
       emit('struck', { item: r.item, first: r.first });
       if (r.item.era >= S.stopEra && gain(r.item) <= 0) { stash(r.item); S.auto = false; emit('toast', { text: `Forge auto arrêtée : objet ${ERAS[r.item.era][0]} dans le sac` }); return; }
-      if (gain(r.item) > 0) { const old = S.gear[r.item.slot]; equip(r.item); if (old && !old.lock && !P.wanted(S, old)) recycle(old); emit('toast', { text: `Équipé : ${itemName(r.item.slot, r.item.era, r.item.v)} (${ERAS[r.item.era][0]})` }); }
+      if (gain(r.item) > 0) { equip(r.item, false); emit('toast', { text: `Équipé : ${itemName(r.item.slot, r.item.era, r.item.v)} (${ERAS[r.item.era][0]})` }); }
       else if (P.wanted(S, r.item, r.first)) { stash(r.item); if (S.filter.stop) { S.auto = false; emit('toast', { text: 'Forge auto arrêtée : objet recherché mis dans le sac' }); return; } }
       else recycle(r.item);
     }
@@ -454,7 +477,9 @@ window.G = (() => {
     if ((chore -= dt) > 0) return;
     chore = 1;
     const r = P.research(S);
-    for (const done of P.tickLab(S)) emit('researched', { name: done.name });
+    for (const done of P.tickLab(S)) { window.CLAN?.add(S, 'researched'); emit('researched', { name: done.name }); }
+    const season = window.MONDE?.league();
+    if (season) emit('toast', { text: `Fin de saison en ligue ${season.name} : ${season.gems} gemmes` });
     checkUpgrade();
     const eras = P.passEras(S);
     if (eras.length) { give('m15', 2 * eras.length); emit('era', { eras }); save(); }
@@ -477,7 +502,7 @@ window.G = (() => {
   return {
     get CAP() { return cap(); }, BAG, TOP, TRIALS, TRIPS, RIVALS, SHOP, events, get S() { return S; }, get B() { return B; },
     save, reset, step, campaign, trial, arena, survival, event, dailyEvent, leave, triesLeft,
-    odds, modelOdds, subRange, mainRange, levelRange, upgradeCost, segCost, upgradeForge, boost, finishUpgrade, checkUpgrade, craft, strike, equip, recycle, stash, improve, upCost, craftArtifact, mainValue, sellPrice, sellMats,
+    odds, modelOdds, subRange, mainRange, levelRange, upgradeCost, segCost, upgradeForge, boost, buildSkip, finishUpgrade, checkUpgrade, craft, strike, equip, recycle, stash, guarded, room, improve, upCost, craftArtifact, mainValue, sellPrice, sellMats,
     stats, gain, talent, xpNeed, points, learn, skillSlots, skillCost, buySkill, toggleSkill, sendTrip, collectTrip, measure, claimDaily, claimStory, medal, claimMedal, buy, refill
   };
 })();

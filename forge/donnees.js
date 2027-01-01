@@ -46,11 +46,11 @@ window.D = (() => {
   const SUB_COUNT = [0, 0, 0, 1, 1, 2, 2, 3, 3, 4];
   /* ---------- Travaux de la forge : durée (secondes) selon le niveau atteint ---------- */
   // [dernier niveau du palier, durée au premier niveau, durée au dernier]
-  const BUILD = [[5, 5, 20], [10, 30, 120], [15, 180, 300], [20, 300, 600], [25, 600, 1200], [30, 1200, 2400]];
+  const BUILD = [[5, 30, 180], [10, 300, 900], [15, 1800, 5400], [20, 14400, 43200], [25, 50400, 129600], [30, 129600, 172800]];
   function buildTime(level) {
     let first = 2;
     for (const [last, a, b] of BUILD) { if (level <= last) return Math.round(a + (b - a) * Math.max(0, level - first) / (last - first)); first = last + 1; }
-    return Math.min(3600, 2400 + (level - 30) * 240);
+    return Math.min(216000, 172800 + (level - 30) * 8640);   // 2 jours et demi au plus
   }
   // accélérateur : [nom, minutes, comment l'obtenir]
   const BOOSTS = { m1: ['Sablier 1 min', 1, 'boss vaincus, cueillette'], m5: ['Sablier 5 min', 5, 'quêtes du jour, modes, exploration'], m15: ['Sablier 15 min', 15, 'changement de monde, grande expédition'] };

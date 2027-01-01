@@ -9,7 +9,7 @@ window.CATALOG = (() => {
 
   const clock = s => { s = Math.max(0, Math.ceil(s)); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60); return h ? `${h} h ${String(m).padStart(2, '0')}` : m ? `${m}:${String(s % 60).padStart(2, '0')}` : `${s} s`; };
   const left = () => Math.max(0, (S().up.end - Date.now()) / 1000);
-  const ratio = () => { const u = S().up; return 1 - (u.end - Date.now()) / Math.max(1, buildTime(u.to) * 1000); };
+  const ratio = () => { const u = S().up; return 1 - (u.end - Date.now()) / Math.max(1, u.total || u.end - u.start); };   // un chantier ancien garde sa durée
   const four = v => v.toFixed(4).replace('.', ',') + ' %';
   const trend = (a, b) => b > a ? 'up' : b < a ? 'down' : '';
   const firstLevel = era => { for (let l = 1; l <= G.TOP; l++) if (G.odds(l)[era] > 0) return l; return null; };
@@ -38,7 +38,7 @@ window.CATALOG = (() => {
     const parts = [U.txt('h2', s.up ? `Travaux : niveau ${s.up.to}` : `Forge niveau ${s.level}`)];
     if (s.up) {
       const bar = U.bar2(ratio()); bar.classList.add('build');
-      const gems = P.skipCost(s.up);
+      const gems = G.buildSkip();
       parts.push(U.el('div', 'build-box', U.txt('b', clock(left()), 'timer'), bar, U.txt('p', 'Tu peux continuer à forger et à fermer le jeu.', 'soft center')),
         U.el('div', 'boosts', Object.entries(BOOSTS).map(([k, [name, , help]]) => {
           const n = s.boost[k] || 0;
@@ -48,7 +48,7 @@ window.CATALOG = (() => {
     } else {
       parts.push(segments(), U.txt('p', `${s.seg} / 10 segments · prix total ${U.fmt(G.upgradeCost())} or`, 'center'),
         U.txt('p', `Au 10e segment, les travaux commencent (${clock(buildTime(s.level + 1))})`, 'center soft'),
-        U.button('wide go' + (s.gold < cost ? ' off' : ''), `Remplir un segment · ${U.fmt(cost)} or`, () => { if (G.upgradeForge()) { U.tone(200 + S().seg * 60, 500 + S().seg * 90, .15, .14, 'square'); U.done(); forge(); } }));
+        U.button('wide go' + (s.gold < cost ? ' off' : ''), s.seg === 9 ? `Lancer les travaux (${clock(buildTime(s.level + 1))}) · ${U.fmt(cost)} or` : `Remplir un segment · ${U.fmt(cost)} or`, () => { if (G.upgradeForge()) { U.tone(200 + S().seg * 60, 500 + S().seg * 90, .15, .14, 'square'); U.done(); forge(); } }));
     }
     const to = s.up ? s.up.to : s.level + 1;
     parts.push(U.txt('p', `Chances au niveau ${s.level} → niveau ${to}`, 'center soft'), oddsRows(s.level, to),

@@ -111,10 +111,15 @@
     if (!r) return close(), done();
     const { item, first } = r, old = S().gear[item.slot], better = G.gain(item) > 0;
     const next = () => { queue.shift(); G.save(); render(); show(); };
+    // Un double appui ne doit pas décider aussi pour l'objet suivant.
+    const shown = performance.now(), act = fn => {
+      if (performance.now() - shown < 250 || queue[0]?.item !== item) return;
+      if (fn()) next(); else toast('Sac plein d’objets protégés : déverrouille-en un ou recycle cet objet.');
+    };
     const column = (title, what, cls) => el('div', 'col ' + cls, txt('small', title), what ? card(what) : el('div', 'card empty', txt('p', 'Rien')));
     open(txt('h2', (first ? 'Nouvel objet !' : 'Sorti de la forge') + (queue.length > 1 ? ` (${queue.length})` : '')),
       el('div', 'versus', column('Porté', old, ''), column('Nouveau', item, better ? 'better' : '')), compare(item),
-      el('div', 'row three', button('', `♻ 🪙${fmt(G.sellPrice(item))}`, () => { G.recycle(item); next(); }), button('', 'Garder', () => { G.stash(item); next(); }), button(better ? 'go' : '', 'Équiper', () => { G.equip(item); next(); })));
+      el('div', 'row three', button('', `♻ 🪙${fmt(G.sellPrice(item))}`, () => act(() => G.recycle(item))), button('', 'Garder', () => act(() => G.stash(item))), button(better ? 'go' : '', 'Équiper', () => act(() => G.equip(item)))));
   }
   let busy = false;
   $('forge').onclick = () => {
@@ -153,7 +158,7 @@
   function itemSheet(item, worn) {
     const cost = G.upCost(item);
     open(txt('h2', SLOTS[item.slot][0]), card(item, worn ? 'Porté · ' : ''), worn ? null : compare(item),
-      worn ? null : button('wide go', 'Équiper', () => { G.equip(item); close(); done(); }),
+      worn ? null : button('wide go', 'Équiper', () => { if (G.equip(item)) { close(); done(); } }),
       item.up < 10 ? button('wide' + (S().mats < cost ? ' off' : ''), `Renforcer (+10 %) · ${fmt(cost)} 🔩`, () => { if (G.improve(item)) { tone(500, 900, .2, .15); done(); itemSheet(item, worn); } }) : txt('p', 'Renforcé au maximum', 'center soft'),
       button('wide', item.lock ? '🔓 Déverrouiller' : '🔒 Verrouiller', () => { item.lock = !item.lock; done(); itemSheet(item, worn); }),
       worn || item.lock ? null : button('wide', `♻ Recycler · ${fmt(G.sellPrice(item))} 🪙 ${G.sellMats(item)} 🔩`, () => { G.recycle(item); close(); done(); }),
@@ -162,7 +167,7 @@
 
   /* ---------- Menus ---------- */
   let view = 'forge', sub = 'quetes', filter = -1;
-  const tabs = (list, current, set) => el('div', 'tabs', list.map(([k, label]) => button(k === current ? 'on' : '', label, () => { set(k); $('panel').scrollTop = 0; render(); })));
+  const tabs = (list, current, set, cls = '') => el('div', 'tabs ' + cls, list.map(([k, label]) => button(k === current ? 'on' : '', label, () => { set(k); $('panel').scrollTop = 0; render(); })));
   const entry = (icon, title, text, action, cls = '') => el('div', 'box line ' + cls, txt('span', icon, 'icon'), el('div', 'grow', txt('h3', title), txt('p', text, 'soft')), action);
   const act = (label, ok, onclick) => button('small' + (ok ? ' go' : ' off'), label, onclick);
   const bar2 = ratio => { const b = el('div', 'bar', el('i')); b.firstChild.style.width = Math.min(100, ratio * 100) + '%'; return b; };
@@ -189,13 +194,13 @@
         el('div', 'tabs wrap', button(filter < 0 ? 'on' : '', 'Tout', () => { filter = -1; render(); }), eras.map(e => colored(button('era' + (filter === e ? ' on' : ''), ERAS[e][0], () => { filter = e; render(); }), e))),
         list.length ? el('div', 'shelf big', list.map(i => colored(button('slot', el('span', '', img(i.slot, i.era, i.v), txt('small', (i.lock ? '🔒' : G.gain(i) > 0 ? '▲' : '') + i.lvl)), () => itemSheet(i, false)), i.era)))
           : txt('p', 'Rien ici. Choisis « Garder » à la sortie de la forge.', 'center soft'),
-        list.some(i => !i.lock) ? button('wide', '♻ Recycler tout ce qui est affiché (sauf 🔒)', () => open(txt('h2', 'Recycler ?'), txt('p', `${list.filter(i => !i.lock).length} objets seront détruits.`, 'center'), button('wide go', 'Oui, recycler', () => { list.filter(i => !i.lock).forEach(G.recycle); close(); done(); }), button('wide', 'Annuler', close))) : null,
-        entry('🔮', 'Forger un artefact', `${S().frags}/50 fragments · une ère au-dessus de la forge`, act('Forger', S().frags >= 50, () => { const item = G.craftArtifact(); if (item) { done(); itemSheet(item, false); } }))];
+        list.some(i => !G.guarded(i)) ? button('wide', '♻ Recycler tout ce qui est affiché (sauf 🔒 et filtres)', () => open(txt('h2', 'Recycler ?'), txt('p', `${list.filter(i => !G.guarded(i)).length} objets seront détruits.`, 'center'), button('wide go', 'Oui, recycler', () => { list.filter(i => !G.guarded(i)).forEach(G.recycle); close(); done(); }), button('wide', 'Annuler', close))) : null,
+        entry('🔮', 'Forger un artefact', `${S().frags}/50 fragments · une ère au-dessus de la forge`, act('Forger', S().frags >= 50, () => { const item = G.craftArtifact(); if (item) { done(); itemSheet(item, false); } else if (!G.room()) toast('Sac plein d’objets protégés : fais une place d’abord.'); }))];
     },
     pouvoirs() {
       return [txt('h2', 'Pouvoirs'), txt('p', `${S().loadout.length}/${G.skillSlots()} équipés · 2e place au monde 1-9, 3e au 4-1 · ✨ ${fmt(S().essence)}`, 'center soft'),
         SKILLS.map(([key, name, icon, need, cd, text]) => {
-          const lv = S().skills[key] || 0, locked = S().best < need, cost = G.skillCost(key), on = S().loadout.includes(key);
+          const lv = S().skills[key] || 0, locked = MONDE.record(S()) < need, cost = G.skillCost(key), on = S().loadout.includes(key);
           return entry(locked ? '🔒' : icon, lv ? `${name} · ${lv}` : name, locked ? `Atteins le niveau ${stageName(need)}` : `${text} · ${cd} s`,
             locked ? null : el('div', 'stack', lv ? button('small' + (on ? ' on' : ''), on ? 'Équipé ✓' : 'Équiper', () => { G.toggleSkill(key); done(); }) : null,
               lv < 20 ? act(`${lv ? '⬆' : 'Apprendre'} ${fmt(cost)} ✨`, S().essence >= cost, () => { if (G.buySkill(key)) { tone(600, 1200, .2, .15); done(); } }) : null), on ? 'lit' : '');
@@ -209,6 +214,7 @@
         entry('🎪', `Événement : ${ev[1]}`, `${ev[2]} · 💎 15 🔮 15 🏆 20`, act(S().day.event ? 'Fait ✓' : 'Jouer', !S().day.event, () => { if (!S().day.event) goFight(G.event()); }), 'lit'),
         trial('tower', '🗼', `Étage ${S().tower + 1}`), trial('boss', '👹', 'Un boss coriace'), trial('mine', '⛏️', 'Donjon des matériaux'), trial('sanctuaire', '🔯', 'Donjon de l’essence'), trial('tresor', '💰', 'Donjon de l’or'),
         entry('🌊', 'Survie', `Vagues sans repos · record ${S().survival}`, act('Jouer', true, () => { G.survival(); goFight(true); })),
+        MONDE.leagueBox({ el, txt, bar2 }),
         el('div', 'box', txt('h3', `⚔️ Arène · cote ${S().arena}`), txt('p', `Contre des robots à ta taille · ${T.arena} combats`, 'soft'), el('div', 'row three', G.RIVALS.map(([name, , , tokens], i) => button('small' + (T.arena ? '' : ' off'), `${name.split(' ')[1]} 🏆${tokens}`, () => goFight(G.arena(i)))))),
         el('div', 'box', txt('h3', '🧭 Expéditions'), trip
           ? [txt('p', left ? `${G.TRIPS[trip.i][0]} : retour dans ${left > 3600 ? Math.floor(left / 3600) + ' h ' : ''}${Math.floor(left % 3600 / 60)} min ${left % 60} s` : `${G.TRIPS[trip.i][0]} est revenue !`, 'soft'), button('wide ' + (left ? 'off' : 'go'), 'Récupérer', () => gotToast(G.collectTrip()))]

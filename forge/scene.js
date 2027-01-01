@@ -128,6 +128,7 @@ window.SCENE = (() => {
     };
     for (let i = 0; i < Math.min(2, pets.length); i++) drawPet(i);
     oval(c, '#00000044', hx + dash, ground + 3, 26 * k, 5 * k, 0);
+    if (S.mount && S.mounts?.[S.mount]) { c.save(); c.translate(hx + dash - hurt * 10 - 34 * k, ground + 4); c.scale(k * .9, k * .9); window.MONDE.paint(c, S.mount, t); c.restore(); }
     c.save(); c.translate(hx + dash - hurt * 10, ground + 2); c.scale(k, k); A.hero(c, S.gear, pose, t); c.restore();
     if (pets[2]) drawPet(2);
     if (B.hero.shield > 0) { c.fillStyle = '#4de3e322'; c.strokeStyle = '#8ff7ff'; c.lineWidth = 3; c.beginPath(); c.ellipse(hx + dash, ground - 44 * k, 42 * k, 56 * k, 0, 0, TAU); c.fill(); c.stroke(); }

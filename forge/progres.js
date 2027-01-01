@@ -28,10 +28,13 @@ window.P = (() => {
   const SHAPE = [[0, 0, []], [-.6, 1, [0]], [.6, 1, [0]], [-.6, 2, [1]], [.6, 2, [2]], [0, 3, [3, 4]], [-.6, 4, [5]], [.6, 4, [5]], [0, 5, [6, 7]], [0, 6, [8]]];
   const TIER = [0, 1, 1, 2, 2, 3, 4, 4, 5, 6];
   const COST = [[300, 10], [1500, 20], [8000, 40], [50000, 80], [250000, 150], [1500000, 300], [8000000, 600]];
-  const TIME = [M, 3 * M, 10 * M, 30 * M, H, 2 * H, 4 * H];
+  // Durée de base selon la position de la recherche dans sa branche (la 1re, la 2e… la 10e).
+  const TIME = [M, 5 * M, 15 * M, 30 * M, H, 2 * H, 4 * H, 6 * H, 9 * H, 12 * H];
+  // Anciennes durées par palier : servent seulement à une file lancée avant la mise à jour.
+  const OLD_TIME = [M, 3 * M, 10 * M, 30 * M, H, 2 * H, 4 * H];
   const RESEARCH = BRANCHES.flatMap(([branch, , color, nodes], b) => nodes.map(([name, bonus], i) => {
     const [x, row, req] = SHAPE[i], tier = TIER[i];
-    return { id: branch + i, branch, color, name, bonus, x: b * 2.4 + x, y: row, req: req.map(r => branch + r), gold: COST[tier][0], mats: COST[tier][1], time: TIME[tier] };
+    return { id: branch + i, branch, color, name, bonus, x: b * 2.4 + x, y: row, req: req.map(r => branch + r), gold: COST[tier][0], mats: COST[tier][1], time: TIME[i], old: OLD_TIME[tier] };
   }));
   const byId = Object.fromEntries(RESEARCH.map(r => [r.id, r]));
 
@@ -135,6 +138,7 @@ window.P = (() => {
   const research = S => Object.keys(S.research).reduce((out, id) => byId[id] ? merge(out, byId[id].bonus) : out, {});
   function total(S, gear = S.gear) {
     const out = merge(research(S), collection(S));
+    if (window.MONDE) merge(out, window.MONDE.bonus(S));
     for (const p of team(S)) merge(out, passive(p));
     for (const [key, n] of Object.entries(setCounts(gear))) SETS[key]?.[2].forEach((bonus, i) => { if (n >= [2, 4, 6][i]) merge(out, bonus); });
     for (const item of Object.values(gear)) if (RARE[item.rare]) merge(out, RARE[item.rare][1]);
@@ -142,9 +146,9 @@ window.P = (() => {
   }
 
   /* ---------- Ères : une tous les dix niveaux ---------- */
-  const eraOf = S => Math.min(9, Math.floor(S.best / 10));
+  const eraOf = S => Math.min(9, Math.floor(Math.max(S.best, S.record || 0) / 10));
   const FEATURES = { research: [5, 'Arbre de recherches'], pets: [10, 'Familiers'], filters: [20, 'Filtres de la forge automatique'], pet2: [30, 'Deuxième familier'], lab2: [40, 'Deuxième laboratoire'], pet3: [50, 'Troisième familier'] };
-  const unlocked = (S, key) => S.best >= FEATURES[key][0];
+  const unlocked = (S, key) => Math.max(S.best, S.record || 0) >= FEATURES[key][0];
   const eraReward = era => ({ gems: 20 + era * 10, hammers: 20, food: 30 + era * 20, eggs: era >= 6 ? 'or' : era >= 3 ? 'argent' : 'bois' });
   // Rend la liste des ères pas encore fêtées (les anciennes sauvegardes touchent tout d'un coup).
   function passEras(S) {
@@ -156,6 +160,8 @@ window.P = (() => {
   /* ---------- Recherches en cours ---------- */
   const labs = S => (unlocked(S, 'lab2') ? 2 : 1);
   const duration = (S, r) => Math.round(r.time / (1 + (research(S).researchSpeed || 0) / 100));
+  // La recherche en attente garde la durée annoncée quand elle a été mise en file.
+  const queued = S => ({ time: S.queueBase || byId[S.queue].old });
   function state(S, id) {
     if (S.research[id]) return 'done';
     if (S.lab.some(l => l.id === id)) return 'running';
@@ -169,7 +175,7 @@ window.P = (() => {
     const free = S.lab.length < labs(S);
     if (!free && (!research(S).queue || S.queue)) return false;
     S.gold -= r.gold; S.mats -= r.mats;
-    if (free) S.lab.push({ id, start: now, end: now + duration(S, r) * 1000 }); else S.queue = id;
+    if (free) S.lab.push({ id, start: now, end: now + duration(S, r) * 1000 }); else { S.queue = id; S.queueBase = r.time; }
     return true;
   }
   // Termine ce qui doit l'être, même longtemps après : la file démarre à l'heure où le labo s'est libéré.
@@ -179,7 +185,7 @@ window.P = (() => {
       const l = S.lab.filter(x => x.end <= now).sort((a, b) => a.end - b.end)[0];
       if (!l) return done;
       S.lab.splice(S.lab.indexOf(l), 1); S.research[l.id] = 1; done.push(byId[l.id]);
-      if (S.queue) { const r = byId[S.queue]; S.lab.push({ id: S.queue, start: l.end, end: l.end + duration(S, r) * 1000 }); S.queue = null; }
+      if (S.queue) { S.lab.push({ id: S.queue, start: l.end, end: l.end + duration(S, queued(S)) * 1000 }); S.queue = null; delete S.queueBase; }
     }
   }
   const skipCost = l => Math.max(1, Math.ceil((l.end - Date.now()) / 60000 / 3));
@@ -205,5 +211,5 @@ window.P = (() => {
   return { BRANCHES, RESEARCH, byId, RARITY, ACT, PETS, petDef, EGGS, SETS, RARE, FEATURES, ERA_STEPS, ITEM_GOALS, PET_GOALS, STAR_MAX,
     defaults, describe, total, research, collection, eraCount, claimGoal, give,
     levelCap, stageOf, passive, foodCost, petSlots, hatch, buyEgg, feed, star, spare, fuse, toggleTeam, team, actPower,
-    decorate, setCounts, eraOf, eraReward, passEras, unlocked, labs, duration, state, canPay, begin, tickLab, skip, skipCost, wanted };
+    decorate, setCounts, eraOf, eraReward, passEras, unlocked, labs, duration, queued, state, canPay, begin, tickLab, skip, skipCost, wanted };
 })();

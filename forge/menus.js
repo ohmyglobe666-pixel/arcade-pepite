@@ -31,11 +31,11 @@ window.MENUS = (() => {
 
   /* ---------- Ère ---------- */
   function ere() {
-    const s = S(), era = P.eraOf(s), next = era + 1, have = s.best - era * 10;
+    const s = S(), era = P.eraOf(s), next = era + 1, have = Math.max(s.best, s.record || 0) - era * 10;
     const hero = U.el('div', 'box era-card', U.txt('small', `Monde ${era + 1} sur 10`), U.txt('h2', WORLDS[era][0]));
     hero.style.background = `linear-gradient(${WORLDS[era][1]}, ${WORLDS[era][2]})`;
     const goal = next < 10
-      ? U.el('div', 'box', title(`Prochain monde : ${WORLDS[next][0]}`), U.txt('p', `Bats le boss du niveau ${next}-10 pour y entrer (niveau actuel : ${stage(s.best)}).`, 'soft'), U.bar2(have / 10), U.txt('p', `${Math.max(0, have)} / 10 niveaux`, 'soft'), U.txt('p', 'Récompense : ' + rewardText(P.eraReward(next)), 'gold soft'))
+      ? U.el('div', 'box', title(`Prochain monde : ${WORLDS[next][0]}`), U.txt('p', `Bats le boss du niveau ${next}-10 pour y entrer (record : ${stage(Math.max(s.best, s.record || 0))}).`, 'soft'), U.bar2(have / 10), U.txt('p', `${Math.max(0, have)} / 10 niveaux`, 'soft'), U.txt('p', 'Récompense : ' + rewardText(P.eraReward(next)), 'gold soft'))
       : U.el('div', 'box', title('Dernier monde atteint'), U.txt('p', 'Les niveaux continuent : va le plus loin possible.', 'soft'));
     const unlocks = U.el('div', 'box', title('Ce que les mondes débloquent'), Object.entries(P.FEATURES).map(([key, [need, name]]) => {
       const open = P.unlocked(s, key);
@@ -55,7 +55,7 @@ window.MENUS = (() => {
     });
     return [U.button('wide go', 'Ouvrir l’arbre de recherches', openTree),
       U.txt('p', `${Object.keys(s.research).length} / ${P.RESEARCH.length} recherches · ${s.lab.length}/${P.labs(s)} laboratoire${P.labs(s) > 1 ? 's' : ''} au travail`, 'center soft'),
-      running, s.queue ? U.txt('p', `En attente : ${P.byId[s.queue].name}`, 'center soft') : null,
+      running, s.queue ? U.txt('p', `En attente : ${P.byId[s.queue].name} (${wait(P.duration(s, P.queued(s)))})`, 'center soft') : null,
       U.el('div', 'box', title('Bonus acquis'), U.txt('p', Object.keys(s.research).length ? P.describe(P.research(s)) : 'Aucun pour l’instant.', 'soft'))];
   }
 
@@ -139,7 +139,7 @@ window.MENUS = (() => {
     if (state === 'open') action = U.button('wide go' + (P.canPay(s, n) && (!busy || queueable) ? '' : ' off'), busy && !queueable ? 'Laboratoire occupé' : queueable ? 'Mettre en attente' : 'Lancer', () => { if (P.begin(s, n.id)) { U.tone(400, 900, .25, .12); tree.told = ''; G.save(); drawTree(); } });
     if (state === 'running') action = U.button('wide' + (s.gems < P.skipCost(l) ? ' off' : ''), `Terminer · ${P.skipCost(l)} gemme${P.skipCost(l) > 1 ? 's' : ''}`, () => { if (P.skip(s, n.id)) { tree.told = ''; G.save(); drawTree(); } });
     tree.info.replaceChildren(...[title(n.name, n.color), U.txt('p', P.describe(n.bonus)),
-      state === 'done' ? U.txt('p', 'Recherche terminée', 'up') : U.txt('p', `${U.fmt(n.gold)} or · ${n.mats} matériaux · ${wait(P.duration(s, n))}`, 'soft'),
+      state === 'done' ? U.txt('p', 'Recherche terminée', 'up') : U.txt('p', `${U.fmt(n.gold)} or · ${n.mats} matériaux · ${wait(P.duration(s, state === 'queued' ? P.queued(s) : n))}`, 'soft'),
       missing.length ? U.txt('p', 'Demande d’abord : ' + missing.join(' et '), 'down soft') : null,
       state === 'running' ? U.txt('p', `Encore ${wait(left)}`, 'soft') : state === 'queued' ? U.txt('p', 'En attente d’un laboratoire', 'soft') : null, action].filter(Boolean));
   }
@@ -231,9 +231,9 @@ window.MENUS = (() => {
       })];
   }
 
-  const TABS = [['ere', 'Monde'], ['recherches', 'Recherche'], ['familiers', 'Familiers'], ['collections', 'Collection']];
-  const PAGES = { ere, recherches, familiers, collections };
-  const page = () => [U.tabs(TABS, tab, k => tab = k), ...PAGES[tab]().flat(3).filter(Boolean)];
+  const TABS = [['ere', 'Monde'], ['recherches', 'Recherche'], ['familiers', 'Familiers'], ['collections', 'Collection'], ['monture', 'Monture'], ['ascension', 'Ascension'], ['clan', 'Clan']];
+  const PAGES = { ere, recherches, familiers, collections, monture: () => MONDE.mountPage(U), ascension: () => MONDE.ascPage(U), clan: () => CLAN.page(U) };
+  const page = () => [U.tabs(TABS, tab, k => tab = k, 'wrap'), ...PAGES[tab]().flat(3).filter(Boolean)];
 
   /* ---------- Changement d'ère ---------- */
   function eraShow(eras) {

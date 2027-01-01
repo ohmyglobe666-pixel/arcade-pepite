@@ -264,3 +264,5 @@ body.calm :is(.slot, .shelf > div, .items button)::after { content: none !import
 .reveal em { position: absolute; top: -20px; width: var(--s); height: var(--s); background: #ffe58a; transform: rotate(45deg); animation: fall 2.2s var(--t) linear infinite both; }
 @keyframes fall { from { translate: 0 0; opacity: 1; } to { translate: 0 105dvh; opacity: .2; } }
 body.calm .reveal .flash, body.calm .reveal .ring, body.calm .reveal em { display: none; }
+
+.champ { width: 100%; box-sizing: border-box; font: inherit; font-size: 16px; padding: 10px; margin: 6px 0; border-radius: 10px; border: 2px solid #0d0b18; background: #171327; color: #fff; }
