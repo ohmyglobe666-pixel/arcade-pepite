@@ -141,6 +141,7 @@
   const heal = v => { hero.hp = Math.min(hero.max, hero.hp + v); };
   function wound(amount) {
     if (hero.safe > 0 || hero.hp <= 0) return;
+    if (Math.random() < me.dodge) { hero.safe = .5; return; }   // esquive de Nina
     hero.hp -= Math.max(1, Math.round(amount * (1 + Math.max(0, clock - 120) / 260) * (1 - me.armor))); hero.safe = .75; hero.ouch = .75; shake = .25;
     game.tone(160, 60, .2, .3, 'sawtooth'); game.buzz(60); MAGIE.wounded();
     if (lv('souffle') && hero.hp > 0 && hero.hp < hero.max * .35 && hero.breath <= 0) {
@@ -479,7 +480,7 @@
     reset() {
       me = META.stats();
       const weapons = Object.fromEntries(me.weapons.map(k => [k, { lv: 1, cd: 0, evo: false, base: true }]));
-      hero = { x: 0, y: 0, hp: me.hp, max: me.hp, safe: 0, speed: 125 * me.speed, powers: {}, magic: {}, fused: {}, weapons, over: 0, rerolls: 3, face: 1, aim: 0, moving: false, energy: 0, breath: 0, kick: 0 };
+      hero = { x: 0, y: 0, hp: me.hp, max: me.hp, safe: 0, speed: 125 * me.speed, powers: {}, magic: {}, fused: {}, weapons, over: 0, rerolls: me.rerolls, face: 1, aim: 0, moving: false, energy: 0, breath: 0, kick: 0 };
       foes = []; shots = []; spits = []; blades = []; zones = []; missiles = []; booms = []; gems = []; items = []; sparks = []; texts = []; decals = []; bolts = []; corpses = []; flames = []; slashes = []; echoes = []; cuts = []; resonating = false;
       clock = 0; kills = 0; coins = 0; level = 1; xp = 0; choice = null; stick = null; keys = {}; spawnIn = .4; bossIn = 60; bossCount = 0; waveIn = 30; waves = 0; arena = null; banner = null; pack = null; shake = 0; grid = new Map(); bosses = 0; colosseAt = null;
       MAGIE.reset(api); SORTS.reset(api);
@@ -502,6 +503,7 @@
       SORTS.update(dt, shots);
       const tempo = MAGIE.slow(), et = dt * tempo;
       if (lv('regen')) heal(.7 * lv('regen') * dt);
+      if (me.regen) heal(me.regen * dt);
 
       // Arrivées : de plus en plus nombreuses, avec des hordes, des meutes et des boss.
       if (banner && (banner.life -= dt) <= 0) banner = null;
@@ -669,7 +671,7 @@
         const d = Math.hypot(hero.x - g.x, hero.y - g.y) || 1;
         if (d < magnet) g.pull = true;
         if (g.pull) { g.x += (hero.x - g.x) / d * 420 * dt; g.y += (hero.y - g.y) / d * 420 * dt; }
-        if (d < 18) { g.gone = true; xp += g.v; MAGIE.crystal(); game.tone(900, 1500, .04, .04, 'triangle'); }
+        if (d < 18) { g.gone = true; xp += g.v * me.xp; MAGIE.crystal(); game.tone(900, 1500, .04, .04, 'triangle'); }
       }
       gems = gems.filter(g => !g.gone);
       if (gems.length > 220) { const old = gems.splice(0, 60); gems.push({ x: old[0].x, y: old[0].y, v: old.reduce((s, g) => s + g.v, 0) }); }

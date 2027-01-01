@@ -1,15 +1,18 @@
 // Le camp : tout ce qui reste d'une partie à l'autre, et les écrans autour du jeu.
 window.META = (() => {
   const HEROES = [
-    { id: 'leo', name: 'Léo', role: 'Équilibré · Arme principale', price: 0, weapons: ['blaster'], look: { shirt: '#3b82f6', hat: '#e11d48', hair: '#5b3a1e', skin: '#ffcf9f', style: 'casquette' } },
-    { id: 'nina', name: 'Nina', role: 'Vitesse +12 % · Arme principale et Molotov', price: 150, weapons: ['blaster', 'molotov'], speed: .12, look: { shirt: '#f97316', hat: '#be123c', hair: '#7a1023', skin: '#f3bd8c', style: 'couettes' } },
-    { id: 'bruno', name: 'Bruno', role: '+40 PV · Arme principale et Scies', price: 320, weapons: ['blaster', 'scies'], hp: 40, speed: -.08, look: { shirt: '#166534', hat: '#1f2937', hair: '#7a4a2a', skin: '#d99a6c', style: 'barbe' } },
-    { id: 'sam', name: 'Sam', role: 'Aimant +40 % · Arme principale et Drone', price: 550, weapons: ['blaster', 'drone'], magnet: .4, look: { shirt: '#7c3aed', hat: '#facc15', hair: '#111827', skin: '#b97a50', style: 'lunettes' } }
+    { id: 'leo', name: 'Léo', role: 'Équilibré · Arme principale', perk: 'Débrouillard : 2 relances de plus et +10 % d’expérience', rerolls: 2, xp: .1, price: 0, weapons: ['blaster'], look: { shirt: '#3b82f6', hat: '#e11d48', hair: '#5b3a1e', skin: '#ffcf9f', style: 'casquette' } },
+    { id: 'nina', name: 'Nina', role: 'Vitesse +12 % · Arme principale et Molotov', perk: 'Insaisissable : 12 % de chances d’esquiver un coup', dodge: .12, price: 150, weapons: ['blaster', 'molotov'], speed: .12, look: { shirt: '#f97316', hat: '#be123c', hair: '#7a1023', skin: '#f3bd8c', style: 'couettes' } },
+    { id: 'bruno', name: 'Bruno', role: '+40 PV · Arme principale et Scies', perk: 'Peau dure : 10 % de protection', armor: .1, price: 320, weapons: ['blaster', 'scies'], hp: 40, speed: -.08, look: { shirt: '#166534', hat: '#1f2937', hair: '#7a4a2a', skin: '#d99a6c', style: 'barbe' } },
+    { id: 'sam', name: 'Sam', role: 'Aimant +40 % · Arme principale et Drone', perk: 'Récupérateur : +20 % de pièces', coins: .2, price: 550, weapons: ['blaster', 'drone'], magnet: .4, look: { shirt: '#7c3aed', hat: '#facc15', hair: '#111827', skin: '#b97a50', style: 'lunettes' } }
   ];
   const SLOTS = { casque: ['Casque', 'PV', 14, 'Casque de chantier'], veste: ['Veste', '% de protection', 6, 'Veste en cuir'], gants: ['Gants', '% de dégâts', 7, 'Gants de choc'], bottes: ['Bottes', '% de vitesse', 3, 'Bottes de marche'] };
   const RARITY = [['Commun', '#c3c4e0'], ['Rare', '#4ddcff'], ['Épique', '#c58bff'], ['Légendaire', '#ffcf45']];
   const CHESTS = [{ id: 'bois', name: 'En bois', price: 60, odds: [70, 25, 5, 0] }, { id: 'dore', name: 'Doré', price: 220, odds: [0, 60, 32, 8] }];
-  const TRAIN = [['degats', 'Force', '+6 % dégâts', 'degats'], ['coeur', 'Santé', '+10 PV', 'coeur'], ['basket', 'Jambes', '+3 % vitesse', 'basket'], ['aimant', 'Récolte', '+8 % pièces', 'aimant']];
+  const TRAIN = [['degats', 'Force', '+6 % dégâts', 'degats'], ['coeur', 'Santé', '+10 PV', 'coeur'], ['basket', 'Jambes', '+3 % vitesse', 'basket'], ['aimant', 'Récolte', '+8 % pièces', 'aimant'],
+    ['armure', 'Armure', '+3 % protection', 'calme', 5], ['savoir', 'Savoir', '+5 % expérience', 'grimoire', 5], ['soin', 'Premiers soins', '+0,3 PV par seconde', 'regen', 5], ['chance', 'Chance', '+1 relance', 'ricochet', 3]];
+  // Chaque survivant monte jusqu’au niveau 5 : +5 PV et +3 % de dégâts par niveau.
+  const HERO_MAX = 5, heroLevel = id => data.levels?.[id] || 1, heroPrice = id => 100 * heroLevel(id);
   // [id, nom, texte, objectif, pièces, XP, dessin]
   const QUESTS = {
     jour: [['kills', 'Nettoyage', 'Élimine 100 zombies', 100, 60, 40, 'marcheur'], ['time', 'Tenir bon', 'Survis 5 min en une partie', 300, 100, 60, 'chien'], ['colosse', 'Choc frontal', 'Bats le Colosse avant 3 min', 1, 120, 80, 'colosse']],
@@ -44,11 +47,12 @@ window.META = (() => {
   const bonus = slot => value(item(slot, data.gear[slot]));
   const account = () => 1 + Math.floor(Math.sqrt(data.xp / 60));
   const stats = () => {
-    const h = hero(), t = data.train;
+    const h = hero(), t = data.train, up = heroLevel(h.id) - 1;
     return {
-      hp: 100 + (h.hp || 0) + bonus('casque') + 10 * (t.coeur || 0), armor: Math.min(.55, bonus('veste') / 100),
-      damage: bonus('gants') / 100 + .06 * (t.degats || 0), speed: 1 + (h.speed || 0) + bonus('bottes') / 100 + .03 * (t.basket || 0),
-      magnet: 1 + (h.magnet || 0), coins: 1 + .08 * (t.aimant || 0), weapons: h.weapons.map(k => k === 'blaster' ? data.arme : k), arme: data.arme, look: h.look
+      hp: 100 + (h.hp || 0) + bonus('casque') + 10 * (t.coeur || 0) + 5 * up, armor: Math.min(.55, bonus('veste') / 100 + (h.armor || 0) + .03 * (t.armure || 0)),
+      dodge: h.dodge || 0, xp: 1 + (h.xp || 0) + .05 * (t.savoir || 0), regen: .3 * (t.soin || 0), rerolls: 3 + (h.rerolls || 0) + (t.chance || 0),
+      damage: bonus('gants') / 100 + .06 * (t.degats || 0) + .03 * up, speed: 1 + (h.speed || 0) + bonus('bottes') / 100 + .03 * (t.basket || 0),
+      magnet: 1 + (h.magnet || 0), coins: 1 + .08 * (t.aimant || 0) + (h.coins || 0), weapons: h.weapons.map(k => k === 'blaster' ? data.arme : k), arme: data.arme, look: h.look
     };
   };
 
@@ -151,6 +155,12 @@ window.META = (() => {
       return ['Survivants', [
         el('div', 'frame', art(320, 200, c => { c.fillStyle = '#4a4e62'; c.fillRect(0, 0, 320, 200); c.fillStyle = '#e9c46a'; for (let x = 12; x < 320; x += 56) c.fillRect(x, 172, 30, 4); ART.survivor(c, 160, 110, h.look, 0, 4.2); }, 'scene'), txt('b', h.name.toUpperCase(), 'caption')),
         txt('p', h.role, 'center'),
+        el('div', 'box center', txt('p', h.perk, 'gold'),
+          mine ? txt('p', `NIVEAU ${heroLevel(h.id)} / ${HERO_MAX}  ·  +${5 * (heroLevel(h.id) - 1)} PV  ·  +${3 * (heroLevel(h.id) - 1)} % dégâts`, 'soft') : null,
+          mine && heroLevel(h.id) < HERO_MAX ? btn('price' + (data.coins < heroPrice(h.id) ? ' off' : ''), () => {
+            const price = heroPrice(h.id); if (data.coins < price) return;
+            data.coins -= price; (data.levels ||= {})[h.id] = heroLevel(h.id) + 1; game.tone(500, 1000, .15, .2); save(); render();
+          }, `AMÉLIORER · ${heroPrice(h.id)} pièces`) : null),
         el('div', 'row four', ...HEROES.map(o => btn('tile' + (o.id === h.id ? ' on' : ''), () => { chosen = o.id; render(); }, portrait(o, 48), txt('span', data.owned.includes(o.id) ? o.name : o.price + ' ★')))),
         btn('main' + (!mine && data.coins < h.price ? ' off' : ''), () => {
           if (!mine) { if (data.coins < h.price) return; data.coins -= h.price; data.owned.push(h.id); }
@@ -230,10 +240,10 @@ window.META = (() => {
     ], 'LANCER LA QUÊTE'],
     talents: () => ['Entraînement', [
       txt('p', 'Bonus permanents pour tous tes héros', 'center'),
-      ...TRAIN.map(([key, name, text, pic]) => {
-        const level = data.train[key] || 0, price = 40 + level * 35;
-        return el('div', 'box line train', icon(pic, 44), el('div', 'grow', txt('h3', name), txt('p', text), txt('p', `NIVEAU ${level}`, 'blue')),
-          btn('price' + (data.coins < price ? ' off' : ''), () => { if (data.coins < price) return; data.coins -= price; data.train[key] = level + 1; game.tone(500, 1000, .15, .2); save(); render(); }, `${price} pièces`));
+      ...TRAIN.map(([key, name, text, pic, max]) => {
+        const level = data.train[key] || 0, price = 40 + level * 35, full = max && level >= max;
+        return el('div', 'box line train', icon(pic, 44), el('div', 'grow', txt('h3', name), txt('p', text), txt('p', max ? `NIVEAU ${level} / ${max}` : `NIVEAU ${level}`, 'blue')),
+          btn('price' + (full || data.coins < price ? ' off' : ''), () => { if (full || data.coins < price) return; data.coins -= price; data.train[key] = level + 1; game.tone(500, 1000, .15, .2); save(); render(); }, full ? 'MAX' : `${price} pièces`));
       })
     ]]
   };

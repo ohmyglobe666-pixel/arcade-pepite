@@ -1,6 +1,11 @@
 // Notes de mise à jour. À CHAQUE changement du jeu : ajouter une entrée EN HAUT de la liste (numéro + 1).
 (() => {
   const NOTES = [
+    [4, 'Mise à jour : survivants et entraînement', [
+      'Chaque survivant a maintenant son talent : Léo les relances, Nina l’esquive, Bruno la protection, Sam les pièces.',
+      'Chaque survivant peut monter jusqu’au niveau 5 (PV et dégâts).',
+      'Entraînement : 4 nouveautés, Armure, Savoir, Premiers soins et Chance.'
+    ]],
     [3, 'Mise à jour : la mitrailleuse se calme', [
       'Portails : ne copient plus qu’un de tes tirs sur deux, moins fort, et plus les tirs des clones.',
       'Gatling : environ 13 % de dégâts en moins.',
