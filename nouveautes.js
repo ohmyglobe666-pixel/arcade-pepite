@@ -3,6 +3,7 @@
   const NOTES = [
     [4, 'Mise à jour : survivants et entraînement', [
       'Chaque survivant a maintenant son talent : Léo les relances, Nina l’esquive, Bruno la protection, Sam les pièces.',
+      '4 nouveaux survivants : Maya, Karim, Tina et Max.',
       'Chaque survivant peut monter jusqu’au niveau 5 (PV et dégâts).',
       'Entraînement : 4 nouveautés, Armure, Savoir, Premiers soins et Chance.'
     ]],

@@ -4,7 +4,11 @@ window.META = (() => {
     { id: 'leo', name: 'Léo', role: 'Équilibré · Arme principale', perk: 'Débrouillard : 2 relances de plus et +10 % d’expérience', rerolls: 2, xp: .1, price: 0, weapons: ['blaster'], look: { shirt: '#3b82f6', hat: '#e11d48', hair: '#5b3a1e', skin: '#ffcf9f', style: 'casquette' } },
     { id: 'nina', name: 'Nina', role: 'Vitesse +12 % · Arme principale et Molotov', perk: 'Insaisissable : 12 % de chances d’esquiver un coup', dodge: .12, price: 150, weapons: ['blaster', 'molotov'], speed: .12, look: { shirt: '#f97316', hat: '#be123c', hair: '#7a1023', skin: '#f3bd8c', style: 'couettes' } },
     { id: 'bruno', name: 'Bruno', role: '+40 PV · Arme principale et Scies', perk: 'Peau dure : 10 % de protection', armor: .1, price: 320, weapons: ['blaster', 'scies'], hp: 40, speed: -.08, look: { shirt: '#166534', hat: '#1f2937', hair: '#7a4a2a', skin: '#d99a6c', style: 'barbe' } },
-    { id: 'sam', name: 'Sam', role: 'Aimant +40 % · Arme principale et Drone', perk: 'Récupérateur : +20 % de pièces', coins: .2, price: 550, weapons: ['blaster', 'drone'], magnet: .4, look: { shirt: '#7c3aed', hat: '#facc15', hair: '#111827', skin: '#b97a50', style: 'lunettes' } }
+    { id: 'sam', name: 'Sam', role: 'Aimant +40 % · Arme principale et Drone', perk: 'Récupérateur : +20 % de pièces', coins: .2, price: 550, weapons: ['blaster', 'drone'], magnet: .4, look: { shirt: '#7c3aed', hat: '#facc15', hair: '#111827', skin: '#b97a50', style: 'lunettes' } },
+    { id: 'maya', name: 'Maya', role: 'Arme principale et Foudre', perk: 'Survoltée : +12 % de dégâts', dmg: .12, price: 700, weapons: ['blaster', 'foudre'], look: { shirt: '#0ea5e9', hat: '#fde047', hair: '#fde047', skin: '#8d5a3b', style: 'couettes' } },
+    { id: 'karim', name: 'Karim', role: 'Arme principale et Champ', perk: 'Secouriste : +0,8 PV par seconde', regen: .8, price: 850, weapons: ['blaster', 'aura'], look: { shirt: '#e5e7eb', hat: '#dc2626', hair: '#111827', skin: '#c68a5e', style: 'barbe' } },
+    { id: 'tina', name: 'Tina', role: 'Arme principale et Boomerang', perk: 'Vive : tes armes vont 12 % plus vite', haste: .12, price: 1000, weapons: ['blaster', 'boomerang'], look: { shirt: '#14b8a6', hat: '#0f172a', hair: '#ec4899', skin: '#ffd9b3', style: 'lunettes' } },
+    { id: 'max', name: 'Max', role: 'Arme principale et Missiles', perk: 'Artificier : explosions et zones 20 % plus larges', area: .2, price: 1300, weapons: ['blaster', 'missile'], look: { shirt: '#ca8a04', hat: '#14532d', hair: '#92400e', skin: '#f0b98d', style: 'casquette' } }
   ];
   const SLOTS = { casque: ['Casque', 'PV', 14, 'Casque de chantier'], veste: ['Veste', '% de protection', 6, 'Veste en cuir'], gants: ['Gants', '% de dégâts', 7, 'Gants de choc'], bottes: ['Bottes', '% de vitesse', 3, 'Bottes de marche'] };
   const RARITY = [['Commun', '#c3c4e0'], ['Rare', '#4ddcff'], ['Épique', '#c58bff'], ['Légendaire', '#ffcf45']];
@@ -50,8 +54,8 @@ window.META = (() => {
     const h = hero(), t = data.train, up = heroLevel(h.id) - 1;
     return {
       hp: 100 + (h.hp || 0) + bonus('casque') + 10 * (t.coeur || 0) + 5 * up, armor: Math.min(.55, bonus('veste') / 100 + (h.armor || 0) + .03 * (t.armure || 0)),
-      dodge: h.dodge || 0, xp: 1 + (h.xp || 0) + .05 * (t.savoir || 0), regen: .3 * (t.soin || 0), rerolls: 3 + (h.rerolls || 0) + (t.chance || 0),
-      damage: bonus('gants') / 100 + .06 * (t.degats || 0) + .03 * up, speed: 1 + (h.speed || 0) + bonus('bottes') / 100 + .03 * (t.basket || 0),
+      dodge: h.dodge || 0, xp: 1 + (h.xp || 0) + .05 * (t.savoir || 0), regen: .3 * (t.soin || 0) + (h.regen || 0), rerolls: 3 + (h.rerolls || 0) + (t.chance || 0), haste: h.haste || 0, area: h.area || 0,
+      damage: bonus('gants') / 100 + .06 * (t.degats || 0) + .03 * up + (h.dmg || 0), speed: 1 + (h.speed || 0) + bonus('bottes') / 100 + .03 * (t.basket || 0),
       magnet: 1 + (h.magnet || 0), coins: 1 + .08 * (t.aimant || 0) + (h.coins || 0), weapons: h.weapons.map(k => k === 'blaster' ? data.arme : k), arme: data.arme, look: h.look
     };
   };

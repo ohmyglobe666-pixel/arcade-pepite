@@ -1,5 +1,5 @@
 // Fonctionne hors ligne : réseau d'abord, cache en secours.
-const CACHE = 'atelier-v48';
+const CACHE = 'atelier-v49';
 const FILES = ['./', 'index.html', 'manifest.webmanifest', 'icon.svg', 'arcade.css',
   'coques/index.html', 'coques/style.css', 'coques/skin.css', 'coques/products.js', 'coques/models.js', 'coques/rewards.js',
   'coques/sounds.js', 'coques/app.js', 'coques/studio.js',

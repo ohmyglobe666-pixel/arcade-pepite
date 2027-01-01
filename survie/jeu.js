@@ -79,8 +79,8 @@
   const lv = key => hero.powers[key] || 0;
   const need = () => Math.floor(3 + level * 3 + level ** 1.6);
   const damage = () => (1 + .18 * lv('degats') + me.damage + .08 * hero.over);
-  const haste = () => 1 - .09 * lv('cadence');
-  const area = () => 1 + .14 * lv('catalyseur');
+  const haste = () => (1 - .09 * lv('cadence')) * (1 - (me?.haste || 0));
+  const area = () => 1 + .14 * lv('catalyseur') + (me?.area || 0);
   const near = (x, y, r) => {   // zombies autour d'un point, grâce à la grille
     const out = [];
     for (let i = Math.floor((x - r) / 80); i <= Math.floor((x + r) / 80); i++)
