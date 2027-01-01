@@ -5,7 +5,7 @@ window.SORTS = (() => {
 
   Object.assign(MAGIE.SKILLS, {
     phenix: { name: 'Phénix', color: '#ff7a1f', levels: ['Un phénix traverse le terrain en laissant du feu', 'Feu plus brûlant', 'La traînée dure plus longtemps', 'Passe plus souvent', 'Phénix géant'] },
-    portails: { name: 'Portails', color: '#a066ff', levels: ['Un portail s’ouvre dans la horde : tes tirs en ressortent aussi', 'Ses éclairs partent plus vite', 'Les tirs copiés font tous leurs dégâts', 'Portails plus fréquents', 'Grands portails durables'] },
+    portails: { name: 'Portails', color: '#a066ff', levels: ['Un portail s’ouvre dans la horde : tes tirs en ressortent aussi', 'Ses éclairs partent plus vite', 'Les tirs copiés font plus mal', 'Portails plus fréquents', 'Grands portails durables'] },
     marteau: { name: 'Marteau divin', color: '#ffd23f', levels: ['Un marteau géant frappe la horde', 'Onde de choc plus forte', 'Étourdit les survivants', 'Frappe plus souvent', 'Marteau colossal'] },
     serpent: { name: 'Serpent électrique', color: '#4ddcff', levels: ['Un serpent chasse et grandit à chaque victime', 'Morsure plus forte', 'Plus rapide', 'Peut grandir davantage', 'Longueur maximale et décharges'] },
     lune: { name: 'Lune sanglante', color: '#e5384f', levels: ['Aspire la vie des zombies proches', 'Aspiration plus forte', 'Te soigne davantage', 'Plus souvent', 'Portée immense'] },
@@ -74,11 +74,12 @@ window.SORTS = (() => {
     if (portals) {
       const p = portals; p.life -= dt;
       p.a.x += (h.x + h.face * 55 - p.a.x) * Math.min(1, dt * 4); p.a.y += (h.y - p.a.y) * Math.min(1, dt * 4);
-      // Automatique : chaque tir parti de toi est copié à la sortie, vers le zombie le plus proche d'elle.
+      // Automatique : un de tes tirs sur deux est copié à la sortie. Ni les tirs des clones ni les autres magies.
       for (const s of shots.filter(s => !p.used.has(s) && Math.hypot(s.x - h.x, s.y - h.y) < 70)) {
         p.used.add(s);
+        if (s.magic || (p.count = (p.count || 0) + 1) % 2) continue;
         const t = A.closest(p.b.x, p.b.y, 260), a = t ? Math.atan2(t.y - p.b.y, t.x - p.b.x) : rand(0, TAU), n2 = shots.length;
-        A.bullet(p.b.x, p.b.y, a, { dmg: s.dmg * (L('portails') >= 3 ? 1 : .6), r: s.r, color: '#c58bff', speed: Math.hypot(s.vx, s.vy), life: .8, pierce: s.pierce, bounce: 0, burn: s.burn, kind: s.kind, magic: true });
+        A.bullet(p.b.x, p.b.y, a, { dmg: s.dmg * (L('portails') >= 3 ? .7 : .5), r: s.r, color: '#c58bff', speed: Math.hypot(s.vx, s.vy), life: .8, pierce: s.pierce, bounce: 0, burn: s.burn, kind: s.kind, magic: true });
         if (shots.length > n2) p.used.add(shots[n2]);
       }
       // La sortie frappe aussi toute seule, avec n'importe quelle arme.

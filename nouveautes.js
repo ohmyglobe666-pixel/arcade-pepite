@@ -1,6 +1,11 @@
 // Notes de mise à jour. À CHAQUE changement du jeu : ajouter une entrée EN HAUT de la liste (numéro + 1).
 (() => {
   const NOTES = [
+    [3, 'Mise à jour : la mitrailleuse se calme', [
+      'Portails : ne copient plus qu’un de tes tirs sur deux, moins fort, et plus les tirs des clones.',
+      'Gatling : environ 13 % de dégâts en moins.',
+      'Instabilité : les tirs se divisent moins souvent.'
+    ]],
     [2, 'Mise à jour : mes parties', [
       'Survie Zombie : « Mes parties et records » garde tes 10 dernières parties, tes compétences et le temps mis pour tuer chaque boss.',
       'Sur le site, les dernières parties sont envoyées avec les scores (visibles par les joueurs) pour équilibrer le jeu.'

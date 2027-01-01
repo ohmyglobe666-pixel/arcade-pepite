@@ -620,7 +620,7 @@
           if (lv('givre')) f.slow = .5 + .4 * lv('givre');
           if (lv('brasier') || s.burn) { f.burn = 2; f.burnDmg = s.dmg * .2 * Math.max(1, lv('brasier')); }
           hurt(f, s.dmg, s.burn ? '#ff8a34' : undefined);
-          if (!s.noSplit && !s.magic && lv('instabilite') && Math.random() < .1 * lv('instabilite')) for (const d of [-.8, .8]) bullet(f.x, f.y, Math.atan2(s.vy, s.vx) + d, { dmg: s.dmg * .5, color: '#ffb347', magic: true, noSplit: true, pierce: 0, bounce: 0, life: .5 });
+          if (!s.noSplit && !s.magic && lv('instabilite') && Math.random() < .07 * lv('instabilite')) for (const d of [-.8, .8]) bullet(f.x, f.y, Math.atan2(s.vy, s.vx) + d, { dmg: s.dmg * .5, color: '#ffb347', magic: true, noSplit: true, pierce: 0, bounce: 0, life: .5 });
           const next = s.bounce > 0 && closest(f.x, f.y, 170, s.seen);
           if (next) { s.bounce--; const a = Math.atan2(next.y - s.y, next.x - s.x); s.vx = Math.cos(a) * 400; s.vy = Math.sin(a) * 400; s.life = .6; s.dmg *= .75; }
           else if (s.pierce > 0) s.pierce--; else s.life = 0;

@@ -54,7 +54,7 @@ window.ARMES = (() => {
       g.shake(.08); g.tone(900, 80, .2, .14, 'sawtooth');
     } else if (key === 'gatling') {
       W.cd = (.34 - .25 * W.spin) * haste;
-      const o = { dmg: dmg(6.5 + n * 1.9), r: 3.5, speed: 520, color: evo ? '#ff5d73' : '#ffc23f' };
+      const o = { dmg: dmg(5.6 + n * 1.65), r: 3.5, speed: 520, color: evo ? '#ff5d73' : '#ffc23f' };
       const volley = spread(g, a + rand(-.09, .09), o, 1 + g.lv('multi'));
       if (evo) volley.push({ a: a + rand(-.12, .12), o });
       launch(g, volley); g.tone(300 + W.spin * 250, 180, .03, .025, 'square');
