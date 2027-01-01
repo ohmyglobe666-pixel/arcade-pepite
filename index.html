@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Arcade Pépite</title>
-<meta name="claude:search" content="Menu de vingt jeux pour téléphone : grappin, défense de tours, pêche, restaurant de burgers, chasse aux monstres, duel de réflexes à deux, air hockey à deux, yams aux dés, survie infinie contre des zombies, sauter sur la lave, colorier des coques, course d'un nugget, fusions de fruits et de cubes, tours, bille, forge de héros, coupe-corde, serpent et survie. Mobile arcade game collection.">
+<meta name="claude:search" content="Menu de jeux pour téléphone : capture de territoire, grappin, défense de tours, pêche, restaurant de burgers, chasse aux monstres, duel de réflexes à deux, air hockey à deux, yams aux dés, survie infinie contre des zombies, sauter sur la lave, colorier des coques, course d'un nugget, fusions de fruits et de cubes, tours, bille, forge de héros, coupe-corde, serpent et survie. Mobile arcade game collection.">
 <meta name="theme-color" content="#eef2f8">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
@@ -93,6 +93,7 @@ iframe { display: block; width: 100%; height: 100%; border: 0; }
   };
   const GAMES = [
     { id: 'lava', name: 'Lava Dash', cat: 'Action', stat: lava, big: true },
+    { id: 'territoire', name: 'Territoire', cat: 'Action', stat: record('territoire-record', ' %') },
     { id: 'forge', name: 'Forge des Mondes', cat: 'Action', stat: () => read('forge-record') ? `Record : ${Math.floor(read('forge-record') / 10) + 1}-${read('forge-record') % 10 + 1}` : 'Nouveau !' },
     { id: 'roule', name: 'Bille Folle', cat: 'Action', stat: record('bille-record', ' m') },
     { id: 'grappin', name: 'Grappin', cat: 'Adresse', stat: record('grappin-record', ' m') },
@@ -129,6 +130,10 @@ iframe { display: block; width: 100%; height: 100%; border: 0; }
     + rect(x + size * .12, y + size * .08, size * .76, size * .14, '#fff', size * .07, 'opacity=".28"') + `<text x="${x + size / 2}" y="${y + size * .68}" font-size="${size * .5}" font-weight="900" text-anchor="middle" fill="#fff">${n}</text>`;
 
   const ART = {
+    territoire: () => `<defs>${grad('tr-bg', '#2a3270', '#0d1130')}</defs>` + rect(0, 0, 200, 200, 'url(#tr-bg)')
+      + path('M22 98h64v32h42v56H22Z', '#ffcc00', 'stroke="#12061f" stroke-width="7" stroke-linejoin="round"') + path('M122 18h60v70h-34V60h-26Z', '#ff3d7f', 'stroke="#12061f" stroke-width="7" stroke-linejoin="round"')
+      + stroke('M54 98V50h56v58', '#12061f', 22) + stroke('M54 98V50h56v58', '#ffcc00', 11)
+      + rect(86, 92, 48, 50, '#ffcc00', 13, 'stroke="#12061f" stroke-width="7"') + eyes(110, 116, 11, 9),
     grappin: () => `<defs>${grad('gp-bg', '#171447', '#7a3a8a')}</defs>` + rect(0, 0, 200, 200, 'url(#gp-bg)') + path('M0 200V150l28-34 30 40 34-52 36 56 30-36 42 30v46Z', '#1d1140')
       + stroke('M58 34L118 122', '#fff', 4) + circle(58, 34, 15, '#ffd23f') + circle(58, 34, 6, '#12061f') + circle(160, 50, 12, '#ffd23f', 'opacity=".55"') + stroke('M46 134q26 22 56 12M62 158q18 6 34 0', '#4fd8ff', 6, 'opacity=".5"')
       + path('M110 118l-44 2 14 14-20 14 46-6Z', '#ef3e5c') + circle(124, 130, 25, '#4fd8ff', 'stroke="#12061f" stroke-width="5"') + rect(116, 116, 34, 15, '#fff', 7, 'stroke="#12061f" stroke-width="4"') + circle(127, 123, 3.5, '#12061f') + circle(141, 123, 3.5, '#12061f'),

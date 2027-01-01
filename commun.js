@@ -54,8 +54,9 @@ window.Arcade = game => {
   };
   if ($('pause')) $('pause').onclick = pause;
   document.addEventListener('visibilitychange', () => { previous = null; if (document.hidden) pause(); });
-  $('sound').onclick = () => { muted = !muted; write('muet', muted ? '1' : '0'); $('sound').textContent = muted ? '🔇' : '🔊'; tone(600, 900, .1, .2); };
-  $('sound').textContent = muted ? '🔇' : '🔊';
+  const label = () => (game.sounds || ['🔊', '🔇'])[muted ? 1 : 0];   // certains jeux écrivent le mot à la place du dessin
+  $('sound').onclick = () => { muted = !muted; write('muet', muted ? '1' : '0'); $('sound').textContent = label(); tone(600, 900, .1, .2); };
+  $('sound').textContent = label();
 
   function resize() {
     const ratio = Math.min(devicePixelRatio || 1, 2), w = canvas.clientWidth, h = canvas.clientHeight;

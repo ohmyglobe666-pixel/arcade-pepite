@@ -1,0 +1,312 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Territoire</title>
+<meta name="claude:search" content="Jeu mobile : trace des boucles pour capturer des zones et coupe la ligne des rivaux avant qu'ils coupent la tienne. Territory capture arcade game.">
+<meta name="theme-color" content="#101432">
+<style>
+* { box-sizing: border-box; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #101432; color: #fff; font-size: 15px; line-height: 1.4; }
+canvas { display: block; width: 100%; height: 100dvh; touch-action: none; }
+[hidden] { display: none !important; }
+button { cursor: pointer; touch-action: manipulation; }
+#buttons { position: fixed; z-index: 2; top: max(8px, env(safe-area-inset-top)); right: 8px; display: flex; gap: 6px; }
+#menu { position: fixed; inset: 0; display: flex; overflow-y: auto; text-align: center; padding: 56px 16px 16px; }
+#card { margin: auto; max-width: 340px; width: 100%; }
+</style>
+<link rel="stylesheet" href="../arcade.css">
+</head>
+<body>
+<canvas id="game" aria-label="Glisse pour tourner"></canvas>
+<div id="buttons"><button id="sound" aria-label="Son">Son</button><button id="pause" aria-label="Pause">II</button></div>
+<div id="menu"><div id="card">
+  <h1 id="title">Territoire</h1>
+  <p id="result">Glisse le doigt pour tourner. Sors de ta zone, fais une boucle et reviens : tout ce qui est dedans est à toi. Si on touche ta ligne avant, c'est perdu. Coupe la leur !</p>
+  <p id="stats"></p>
+  <button id="play">Jouer</button>
+</div></div>
+<script src="../commun.js"></script>
+<script>
+(() => {
+  const N = 48, S = 22, SIDE = N * S, TOTAL = N * N;
+  const DIRS = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+  const COLORS = [null, '#ffcc00', '#ff3d7f', '#22c8ff', '#38e05a', '#b45cff', '#ff8a1f', '#4affd0', '#ff5252'];
+  const DARK = [null, '#b98a00', '#a81c4e', '#0f7ba6', '#1c8a33', '#6d2fa8', '#b3560a', '#1f9c7d', '#a52a2a'];
+  const NAMES = [null, 'Toi', 'Rubis', 'Glaçon', 'Mousse', 'Prune', 'Braise', 'Menthe', 'Piment'];
+  const BONUS = { vite: ['#ff8a1f', 'Vitesse'], bouclier: ['#22c8ff', 'Bouclier'], gel: ['#c9f3ff', 'Gel'] };
+  let land, line, ents, me, items, clock, itemTime, camera, shake, boost, shield, frost, kills, percent, origin, pops;
+
+  const rand = (a, b) => a + Math.random() * (b - a);
+  const int = (a, b) => Math.floor(rand(a, b + 1));
+  const inside = (x, y) => x >= 0 && y >= 0 && x < N && y < N;
+  const at = (x, y) => y * N + x;
+  const count = id => { let n = 0; for (let i = 0; i < TOTAL; i++) if (land[i] === id) n++; return n; };
+  const pop = (x, y, text, color) => pops.push({ x, y, text, color, time: 1.2 });
+
+  // Place une petite base de 5×5 loin des autres.
+  function spawn(id, cx, cy) {
+    if (cx === undefined) {
+      let best = -1;
+      for (let i = 0; i < 40; i++) {
+        const x = int(3, N - 4), y = int(3, N - 4);
+        let far = Math.min(99, ...ents.filter(e => e.alive).map(e => Math.abs(e.x - x) + Math.abs(e.y - y)));
+        for (let a = -2; a <= 2; a++) for (let b = -2; b <= 2; b++) if (land[at(x + a, y + b)] || line[at(x + a, y + b)]) far -= 2;
+        if (far > best) { best = far; cx = x; cy = y; }
+      }
+    }
+    for (let a = -2; a <= 2; a++) for (let b = -2; b <= 2; b++) if (!line[at(cx + a, cy + b)]) land[at(cx + a, cy + b)] = id;
+    return { id, x: cx, y: cy, dir: int(0, 3), next: null, t: 0, trail: [], alive: true, wait: 0, plan: [], bold: Math.random() };
+  }
+
+  function die(e, killer) {
+    if (!e.alive) return;
+    e.alive = false; e.wait = 3;
+    for (const i of e.trail) if (line[i] === e.id) line[i] = 0;
+    e.trail = [];
+    for (let i = 0; i < TOTAL; i++) if (land[i] === e.id) land[i] = 0;
+    if (e === me) { shake = .4; game.tone(300, 45, .6, .35, 'sawtooth'); game.buzz(150); return; }
+    if (killer === me) {
+      kills++; shake = .25; pop(e.x, e.y, `${NAMES[e.id]} coupé !`, COLORS[e.id]);
+      game.tone(220, 880, .18, .25, 'square'); game.buzz(30);
+    }
+  }
+
+  // La boucle est fermée : tout ce que l'extérieur ne peut plus atteindre est capturé.
+  function capture(e) {
+    const before = count(e.id);
+    for (const i of e.trail) { land[i] = e.id; line[i] = 0; }
+    e.trail = [];
+    const seen = new Uint8Array(TOTAL), queue = [];
+    const visit = i => { if (!seen[i] && land[i] !== e.id) { seen[i] = 1; queue.push(i); } };
+    for (let k = 0; k < N; k++) { visit(at(k, 0)); visit(at(k, N - 1)); visit(at(0, k)); visit(at(N - 1, k)); }
+    for (let h = 0; h < queue.length; h++) {
+      const x = queue[h] % N, y = queue[h] / N | 0;
+      for (const [dx, dy] of DIRS) if (inside(x + dx, y + dy)) visit(at(x + dx, y + dy));
+    }
+    for (let i = 0; i < TOTAL; i++) if (!seen[i]) land[i] = e.id;
+    const gain = count(e.id) - before;
+    for (const o of ents) if (o !== e && o.alive && !count(o.id)) die(o, e);
+    if (e === me && gain > 0) {
+      pop(e.x, e.y, `+${Math.max(.1, gain / TOTAL * 100).toFixed(1)} %`, COLORS[1]);
+      game.tone(420, 900, .16, .2, 'triangle'); game.tone(640, 1300, .16, .15, 'triangle', .08);
+      if (gain > 60) { shake = .2; game.buzz(20); }
+    }
+  }
+
+  // Premier pas du plus court chemin vers une case voulue, sans traverser sa propre ligne.
+  function route(e, wanted) {
+    const first = new Int8Array(TOTAL).fill(-1), queue = [at(e.x, e.y)];
+    for (let h = 0; h < queue.length; h++) {
+      const i = queue[h], x = i % N, y = i / N | 0;
+      for (let d = 0; d < 4; d++) {
+        if (h === 0 && d === (e.dir + 2) % 4) continue;
+        const nx = x + DIRS[d][0], ny = y + DIRS[d][1];
+        if (!inside(nx, ny)) continue;
+        const j = at(nx, ny);
+        if (first[j] >= 0 || line[j] === e.id) continue;
+        first[j] = h === 0 ? d : first[i];
+        if (wanted(j)) return first[j];
+        queue.push(j);
+      }
+    }
+    return null;
+  }
+  const free = (e, d) => {
+    const x = e.x + DIRS[d][0], y = e.y + DIRS[d][1];
+    return d !== (e.dir + 2) % 4 && inside(x, y) && line[at(x, y)] !== e.id;
+  };
+
+  // Les rivaux : une boucle en rectangle, retour à la maison au moindre danger, et parfois la chasse.
+  function think(e) {
+    const level = Math.min(1, clock / 150);
+    const out = e.trail.length > 0;
+    const near = ents.some(o => o !== e && o.alive && e.trail.some(i => Math.abs(i % N - o.x) + Math.abs((i / N | 0) - o.y) < 5));
+    if (me.alive && me.trail.length && !shield && clock > 6 && e.bold < .25 + level * .6 && (!out || e.trail.length < 10)) {
+      const close = me.trail.some(i => Math.abs(i % N - e.x) + Math.abs((i / N | 0) - e.y) < 5 + level * 7);
+      if (close) { const d = route(e, i => line[i] === me.id); if (d !== null) { e.plan = []; return d; } }
+    }
+    if (out && (near || !e.plan.length || e.trail.length > 30)) {
+      e.plan = [];
+      const d = route(e, i => land[i] === e.id);
+      if (d !== null) return d;
+    }
+    if (!out && !e.plan.length) {
+      const d = int(0, 3), turn = Math.random() < .5 ? 1 : 3, a = int(3, 6 + level * 4), b = int(3, 6 + level * 3);
+      e.plan = [...Array(a).fill(d), ...Array(b).fill((d + turn) % 4), ...Array(a).fill((d + 2) % 4)];
+      e.bold = Math.random();
+    }
+    const d = e.plan.shift() ?? e.dir;
+    if (free(e, d)) return d;
+    e.plan = [];
+    return [e.dir, (e.dir + 1) % 4, (e.dir + 3) % 4].find(k => free(e, k)) ?? e.dir;
+  }
+
+  // Choisit la direction de la prochaine case (jamais dans le mur).
+  function steer(e) {
+    let d = e === me ? e.next ?? e.dir : think(e);
+    if (e === me) e.next = null;
+    const x = e.x + DIRS[d][0], y = e.y + DIRS[d][1];
+    if (!inside(x, y)) {
+      const sides = [(d + 1) % 4, (d + 3) % 4].filter(k => inside(e.x + DIRS[k][0], e.y + DIRS[k][1]));
+      d = sides.find(k => line[at(e.x + DIRS[k][0], e.y + DIRS[k][1])] !== e.id) ?? sides[0];
+    }
+    e.dir = d;
+  }
+
+  function arrive(e) {
+    const i = at(e.x, e.y);
+    const owner = line[i] && ents.find(o => o.id === line[i]);
+    if (owner) {
+      if (owner === e) return die(e);
+      if (owner === me && (shield || clock < 2)) { /* la ligne protégée ne casse pas */ }
+      else die(owner, e);
+    }
+    const other = ents.find(o => o !== e && o.alive && o.x === e.x && o.y === e.y);
+    if (other) {
+      const loser = land[i] === e.id ? other : land[i] === other.id ? e : e.trail.length <= other.trail.length ? other : e;
+      if (!(loser === me && (shield || clock < 2))) die(loser, loser === e ? other : e);
+      if (!e.alive) return;
+    }
+    if (land[i] === e.id) { if (e.trail.length) capture(e); }
+    else if (!line[i] || line[i] === e.id) { line[i] = e.id; e.trail.push(i); }
+    const k = items.findIndex(o => o.x === e.x && o.y === e.y);
+    if (e === me && k >= 0) {
+      const { type } = items.splice(k, 1)[0];
+      if (type === 'vite') boost = 5; else if (type === 'bouclier') shield = 6; else frost = 3;
+      pop(e.x, e.y, BONUS[type][1], BONUS[type][0]); game.tone(700, 1500, .2, .2);
+    }
+  }
+
+  const game = Arcade({
+    key: 'territoire',
+    sounds: ['Son', 'Muet'],
+    reset() {
+      land = new Uint8Array(TOTAL); line = new Uint8Array(TOTAL);
+      ents = []; items = []; pops = []; clock = 0; itemTime = 5; shake = boost = shield = frost = kills = 0; origin = null;
+      me = spawn(1, N / 2, N / 2); me.dir = 3; ents.push(me);
+      for (let id = 2; id <= 5; id++) ents.push(spawn(id));
+      percent = count(1) / TOTAL * 100;
+      camera = [me.x * S + S / 2, me.y * S + S / 2];
+    },
+    stats: best => `Record : ${best} % de la carte`,
+    step(dt) {
+      clock += dt;
+      boost = Math.max(0, boost - dt); shield = Math.max(0, shield - dt); frost = Math.max(0, frost - dt); shake = Math.max(0, shake - dt);
+      for (const p of pops) p.time -= dt;
+      pops = pops.filter(p => p.time > 0);
+      // Un rival de plus toutes les 35 secondes, jusqu'à 7.
+      if (ents.length < Math.min(8, 5 + (clock / 35 | 0))) ents.push(spawn(ents.length + 1));
+      if ((itemTime -= dt) <= 0) {
+        itemTime = 8;
+        const x = int(2, N - 3), y = int(2, N - 3), types = Object.keys(BONUS);
+        if (items.length < 4) items.push({ x, y, type: types[int(0, types.length - 1)] });
+      }
+      const pace = 5.2 + Math.min(2.4, clock / 70);
+      for (let n = 0; n < ents.length; n++) {
+        const e = ents[n];
+        if (!e.alive) { if (e !== me && (e.wait -= dt) <= 0) ents[n] = spawn(e.id); continue; }
+        if (e !== me && frost) continue;
+        e.t += dt * (e === me ? (boost ? 10.5 : 7) : pace);
+        if (e.t >= 1) {
+          e.t -= 1;
+          e.x += DIRS[e.dir][0]; e.y += DIRS[e.dir][1];
+          arrive(e);
+          if (e.alive) steer(e);
+        }
+        if (!me.alive) break;
+      }
+      percent = count(1) / TOTAL * 100;
+      if (me.alive) {
+        game.save(Math.floor(percent));
+        const k = Math.min(1, dt * 9);
+        camera[0] += ((me.x + DIRS[me.dir][0] * me.t) * S + S / 2 - camera[0]) * k;
+        camera[1] += ((me.y + DIRS[me.dir][1] * me.t) * S + S / 2 - camera[1]) * k;
+        if (percent >= 99.5) game.end('Toute la carte !', `${kills} rivaux coupés`);
+      } else game.end(game.record ? 'Record !' : 'Ligne coupée !', `${Math.floor(game.best)} % au mieux, ${kills} ${kills > 1 ? 'rivaux coupés' : 'rival coupé'}`);
+    },
+    down(x, y) { origin = [x, y]; },
+    move(x, y) {
+      if (!origin) return;
+      const dx = x - origin[0], dy = y - origin[1];
+      if (Math.max(Math.abs(dx), Math.abs(dy)) < 16) return;
+      turn(Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 0 : 2) : (dy > 0 ? 1 : 3));
+      origin = [x, y];
+    },
+    up() { origin = null; },
+    press(code) {
+      const d = { ArrowRight: 0, ArrowDown: 1, ArrowLeft: 2, ArrowUp: 3 }[code];
+      if (d !== undefined) turn(d);
+    },
+    draw(c) {
+      const { x, y, w, h } = game.view;
+      const jolt = shake > 0 ? Math.sin(clock * 90) * shake * 14 : 0;
+      const ox = 180 - camera[0] + jolt, oy = 330 - camera[1];
+      c.fillStyle = '#0a0d24'; c.fillRect(-x, -y, w, h);
+      c.save(); c.translate(ox, oy);
+      c.fillStyle = '#1a1f47'; c.fillRect(0, 0, SIDE, SIDE);
+      const x0 = Math.max(0, Math.floor((-x - ox) / S)), x1 = Math.min(N - 1, Math.floor((w - x - ox) / S));
+      const y0 = Math.max(0, Math.floor((-y - oy) / S)), y1 = Math.min(N - 1, Math.floor((h - y - oy) / S));
+      for (let cy = y0; cy <= y1; cy++) for (let cx = x0; cx <= x1; cx++) {
+        const id = land[at(cx, cy)];
+        if (!id) { if ((cx + cy) & 1) { c.fillStyle = '#1e2452'; c.fillRect(cx * S, cy * S, S, S); } continue; }
+        c.fillStyle = COLORS[id]; c.fillRect(cx * S, cy * S, S + .5, S + .5);
+        if (cy === N - 1 || land[at(cx, cy + 1)] !== id) { c.fillStyle = DARK[id]; c.fillRect(cx * S, cy * S + S - 5, S + .5, 5); }
+        if ((cx + cy) & 1) { c.fillStyle = '#ffffff14'; c.fillRect(cx * S, cy * S, S, S); }
+      }
+      c.strokeStyle = '#ff3d7f'; c.lineWidth = 8; c.strokeRect(-4, -4, SIDE + 8, SIDE + 8);
+      for (const o of items) {
+        const px = o.x * S + S / 2, py = o.y * S + S / 2, r = 11 + Math.sin(clock * 6) * 2;
+        c.fillStyle = '#12061f'; c.beginPath(); c.arc(px, py, r + 3, 0, 7); c.fill();
+        c.fillStyle = BONUS[o.type][0]; c.beginPath(); c.arc(px, py, r, 0, 7); c.fill();
+        game.text(BONUS[o.type][1], px, py - 18, 13);
+      }
+      const head = e => [(e.x + DIRS[e.dir][0] * e.t) * S + S / 2, (e.y + DIRS[e.dir][1] * e.t) * S + S / 2];
+      c.lineJoin = c.lineCap = 'round';
+      for (const e of ents) {
+        if (!e.alive || !e.trail.length) continue;
+        const [hx, hy] = head(e);
+        c.beginPath();
+        e.trail.forEach((i, k) => c[k ? 'lineTo' : 'moveTo']((i % N) * S + S / 2, (i / N | 0) * S + S / 2));
+        c.lineTo(hx, hy);
+        if (e === me && shield) { c.strokeStyle = '#22c8ff'; c.lineWidth = 17; c.stroke(); }
+        c.strokeStyle = DARK[e.id]; c.lineWidth = 12; c.stroke();
+        c.strokeStyle = COLORS[e.id]; c.lineWidth = 7; c.stroke();
+      }
+      for (const e of ents) {
+        if (!e.alive) continue;
+        const [hx, hy] = head(e), [dx, dy] = DIRS[e.dir];
+        if (e === me && (shield || clock < 2)) { c.fillStyle = '#ffffff45'; c.beginPath(); c.arc(hx, hy, 19 + Math.sin(clock * 12) * 2, 0, 7); c.fill(); }
+        c.fillStyle = '#12061f'; c.beginPath(); c.roundRect(hx - 13, hy - 15, 26, 29, 8); c.fill();
+        c.fillStyle = DARK[e.id]; c.beginPath(); c.roundRect(hx - 10, hy - 12, 20, 23, 6); c.fill();
+        c.fillStyle = COLORS[e.id]; c.beginPath(); c.roundRect(hx - 10, hy - 12, 20, 18, 6); c.fill();
+        for (const side of [-1, 1]) {
+          const ex = hx + dx * 3 + dy * side * 5, ey = hy - 3 + dy * 3 - dx * side * 5;
+          c.fillStyle = '#fff'; c.beginPath(); c.arc(ex, ey, 3.6, 0, 7); c.fill();
+          c.fillStyle = '#12061f'; c.beginPath(); c.arc(ex + dx * 1.4, ey + dy * 1.4, 1.8, 0, 7); c.fill();
+        }
+        if (frost && e !== me) { c.fillStyle = '#c9f3ff88'; c.fillRect(hx - 13, hy - 15, 26, 29); }
+      }
+      for (const p of pops) game.text(p.text, p.x * S + S / 2, p.y * S - 14 - (1.2 - p.time) * 26, 18, p.color);
+      c.restore();
+      // Part de la carte, mini-carte et bonus en cours.
+      game.text(`${percent.toFixed(1)} %`, 180, 46 - y, 36);
+      game.text(`${kills} coupé${kills > 1 ? 's' : ''}`, 180, 68 - y, 15, '#b9a8e8');
+      const m = 2, mx = w - x - N * m - 10, my = h - y - N * m - 12;
+      c.fillStyle = '#12061fcc'; c.fillRect(mx - 4, my - 4, N * m + 8, N * m + 8);
+      for (let i = 0; i < TOTAL; i++) if (land[i]) { c.fillStyle = COLORS[land[i]]; c.fillRect(mx + (i % N) * m, my + (i / N | 0) * m, m, m); }
+      c.fillStyle = '#fff'; c.fillRect(mx + me.x * m - 1, my + me.y * m - 1, 4, 4);
+      [[boost, 'Vitesse', BONUS.vite[0]], [shield, 'Bouclier', BONUS.bouclier[0]], [frost, 'Gel', BONUS.gel[0]]].filter(b => b[0] > 0)
+        .forEach((b, i) => game.text(`${b[1]} ${Math.ceil(b[0])} s`, 12 - x, h - y - 16 - i * 22, 17, b[2], 'left'));
+    }
+  });
+  function turn(d) {
+    if (d !== (me.dir + 2) % 4 && d !== me.dir) me.next = d;
+  }
+  window.TERRITOIRE = { get state() { return { me, ents, land, line, percent, kills, clock, mode: game.mode }; }, turn, N };
+  game.start();
+})();
+</script>
+</body>
+</html>

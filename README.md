@@ -14,6 +14,7 @@ Un menu qui réunit quatorze jeux pour téléphone :
 | `tour/` | Tour Rebond : faire tourner la tour |
 | `roule/` | Bille Folle : la bille sur un parcours |
 | `survie/` | Survie Zombie : survie infinie, armes qui évoluent, boss et boutique |
+| `territoire/` | Territoire : capturer la carte en traçant des boucles |
 | `serpent/` | Serpent Glouton : grossir et piéger les autres |
 | `coupe/` | Coupe-Sauce : couper les cordes au bon moment |
 | `pile/` | Tour Infinie : empiler les blocs |

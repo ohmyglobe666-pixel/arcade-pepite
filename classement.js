@@ -3,7 +3,7 @@
   const GAMES = [['forge-record', 'Forge des Mondes', v => `niveau ${Math.floor(v / 10) + 1}-${v % 10 + 1}`], ['zombie-record', 'Survie Zombie', v => `${v} zombies`],
     ['bille-record', 'Bille Folle', v => `${v} m`], ['nugget-record', 'Course Folle', v => `${v} m`], ['serpent-record', 'Serpent Glouton', v => String(v)],
     ['cubes-record', 'Cubes Fusion', v => String(v)], ['verger-record', 'Verger Fusion', v => String(v)], ['coupe-record', 'Coupe-Sauce', v => `niveau ${v}`],
-    ['tour-record', 'Tour Rebond', v => String(v)], ['pile-record', 'Tour Infinie', v => `${v} étages`], ['yams-record', 'Yams', v => `${v} points`], ['grappin-record', 'Grappin', v => `${v} m`], ['rempart-record', 'Dernier Rempart', v => `vague ${v}`], ['peche-record', 'Grande Pêche', v => `${v} pièces`], ['resto-record', 'Resto Express', v => `${v} pièces`], ['taupe-record', 'Tape-Monstres', v => `${v} points`]];
+    ['tour-record', 'Tour Rebond', v => String(v)], ['pile-record', 'Tour Infinie', v => `${v} étages`], ['yams-record', 'Yams', v => `${v} points`], ['grappin-record', 'Grappin', v => `${v} m`], ['rempart-record', 'Dernier Rempart', v => `vague ${v}`], ['peche-record', 'Grande Pêche', v => `${v} pièces`], ['resto-record', 'Resto Express', v => `${v} pièces`], ['taupe-record', 'Tape-Monstres', v => `${v} points`], ['territoire-record', 'Territoire', v => `${v} %`]];
   const get = (key, fallback) => { try { return localStorage.getItem(key) ?? fallback; } catch { return fallback; } };
   const set = (key, value) => { try { localStorage.setItem(key, value); } catch {} };
   const parse = (text, fallback) => { try { return JSON.parse(text) ?? fallback; } catch { return fallback; } };
@@ -54,7 +54,7 @@
   }
 
   // Sauvegarde à emporter : tout ce que les jeux ont enregistré, rouvert seulement avec le petit code.
-  const MINE = /^(arcade|atelier|lavadash|forge|yams|coupe|bille|nugget|serpent|cubes|verger|tour|pile|zombie|hockey|grappin|rempart|peche|resto|taupe|duel)[-_]/;
+  const MINE = /^(arcade|atelier|lavadash|forge|yams|coupe|bille|nugget|serpent|cubes|verger|tour|pile|zombie|hockey|grappin|rempart|peche|resto|taupe|duel|territoire)[-_]/;
   const keys = () => { try { return Object.keys(localStorage).filter(k => MINE.test(k)); } catch { return []; } };
   const through = async (bytes, stream) => new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(stream)).arrayBuffer());
   const toText = bytes => { let s = ''; for (const b of bytes) s += String.fromCharCode(b); return btoa(s); };

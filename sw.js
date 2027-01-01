@@ -1,5 +1,5 @@
 // Fonctionne hors ligne : réseau d'abord, cache en secours.
-const CACHE = 'atelier-v51';
+const CACHE = 'atelier-v52';
 const FILES = ['./', 'index.html', 'manifest.webmanifest', 'icon.svg', 'arcade.css',
   'coques/index.html', 'coques/style.css', 'coques/skin.css', 'coques/products.js', 'coques/models.js', 'coques/rewards.js',
   'coques/sounds.js', 'coques/app.js', 'coques/studio.js',
@@ -8,7 +8,7 @@ const FILES = ['./', 'index.html', 'manifest.webmanifest', 'icon.svg', 'arcade.c
   'lava/index.html', 'lava/icon.png',
   'forge/index.html', 'forge/style.css', 'forge/donnees.js', 'forge/jeu.js', 'forge/ecrans.js', 'forge/art.js', 'forge/scene.js', 'forge/progres.js', 'forge/familiers.js', 'forge/menus.js', 'forge/catalogue.js',
   'hockey/index.html', 'yams/index.html',
-  'kit.js', 'taupes/index.html', 'rempart/index.html', 'peche/index.html', 'resto/index.html', 'grappin/index.html', 'duel/index.html'];
+  'kit.js', 'taupes/index.html', 'rempart/index.html', 'peche/index.html', 'resto/index.html', 'grappin/index.html', 'duel/index.html', 'territoire/index.html'];
 
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES))));
 // Les anciennes versions ne restent pas sur le téléphone.

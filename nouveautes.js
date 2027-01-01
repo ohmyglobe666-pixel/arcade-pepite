@@ -1,6 +1,10 @@
 // Notes de mise à jour. À CHAQUE changement du jeu : ajouter une entrée EN HAUT de la liste (numéro + 1).
 (() => {
   const NOTES = [
+    [7, 'Nouveau jeu : Territoire', [
+      'Trace des boucles pour capturer la carte, et coupe la ligne des rivaux avant qu’ils coupent la tienne.',
+      '3 bonus à ramasser : Vitesse, Bouclier et Gel. Les rivaux sont de plus en plus nombreux et rapides.'
+    ]],
     [6, 'Mise à jour : les boss patientent', [
       'Un boss s’énerve maintenant après 60 secondes de combat au lieu de 30 : les zombies reviennent plus tard.'
     ]],
